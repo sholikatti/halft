@@ -1,0 +1,398 @@
+import {
+  MIN_WEEKS,
+  MAX_VOLUME_INCREASE_RATE,
+  MAX_VOLUME_INCREASE_KM,
+  RECOVERY_WEEK_MULTIPLIER,
+  TAPER_WEEK_1_MULTIPLIER,
+  TAPER_WEEK_2_MULTIPLIER,
+  STARTING_VOLUME_KM,
+  IDEAL_WEEKS,
+  BUILD_CYCLE_LENGTH,
+  RECOVERY_CYCLE_LENGTH,
+  TAPER_WEEKS,
+  DEFAULT_EASY_PACE_KM_PER_MIN,
+  LONG_RUN_START_KM,
+  LONG_RUN_PEAK_KM,
+  MIN_PLAN_WEEKS_FOR_QUALITY,
+  QUALITY_PHASE_THRESHOLDS,
+  QUALITY_SESSION_DURATIONS,
+} from './constants.js'
+import { getStrengthSessionExercises } from './exercise-library.js'
+import { determineStrengthSessions } from './strength.js'
+
+export type ExperienceLevel = 'NEVER' | 'OCCASIONALLY' | 'REGULARLY_5K'
+
+export interface UserProfileInput {
+  experienceLevel: ExperienceLevel
+  availableDaysPerWeek: number
+  strengthTrains: boolean
+  strengthDaysPerWeek: number | null
+}
+
+export interface SessionSkeleton {
+  dayOfWeek: number
+  sessionDate: Date
+  sessionType: 'WALK_RUN' | 'EASY_RUN' | 'LONG_RUN' | 'FARTLEK' | 'TEMPO_RUN' | 'INTERVAL_RUN' | 'STRENGTH' | 'REST'
+  title: string
+  targetDurationMinutes: number | null
+  targetDistanceKm: number | null
+  exercises: ReturnType<typeof getStrengthSessionExercises> | null
+  difficultyLabel: 'EASY' | 'MODERATE' | 'HARD' | null
+}
+
+export interface WeekSkeleton {
+  weekNumber: number
+  startDate: Date
+  endDate: Date
+  totalDistanceKm: number
+  isRecoveryWeek: boolean
+  isTaperWeek: boolean
+  sessions: SessionSkeleton[]
+}
+
+export interface PlanSkeleton {
+  startDate: Date
+  raceDate: Date
+  totalWeeks: number
+  experienceLevel: ExperienceLevel
+  weeks: WeekSkeleton[]
+}
+
+function nextVolume(current: number): number {
+  return Math.min(current * MAX_VOLUME_INCREASE_RATE, current + MAX_VOLUME_INCREASE_KM)
+}
+
+function pickQualitySessionType(
+  weekNumber: number,
+  totalWeeks: number,
+  isRecoveryWeek: boolean,
+  isTaperWeek: boolean,
+  experienceLevel: ExperienceLevel,
+  availableDaysPerWeek: number
+): 'FARTLEK' | 'TEMPO_RUN' | 'INTERVAL_RUN' | null {
+  if (experienceLevel !== 'REGULARLY_5K') return null
+  if (availableDaysPerWeek <= 2) return null
+  if (isRecoveryWeek) return null
+  if (totalWeeks < MIN_PLAN_WEEKS_FOR_QUALITY) return null
+  if (isTaperWeek) return 'TEMPO_RUN'
+
+  const fartlekStart  = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.FARTLEK)
+  const tempoStart    = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.TEMPO_RUN)
+  const intervalStart = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.INTERVAL_RUN)
+
+  if (weekNumber >= intervalStart) return 'INTERVAL_RUN'
+  if (weekNumber >= tempoStart)    return 'TEMPO_RUN'
+  if (weekNumber >= fartlekStart)  return 'FARTLEK'
+  return null
+}
+
+function getQualityDuration(
+  sessionType: 'FARTLEK' | 'TEMPO_RUN' | 'INTERVAL_RUN',
+  weekNumber: number,
+  totalWeeks: number,
+  isTaperWeek: boolean
+): number {
+  const fartlekStart  = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.FARTLEK)
+  const tempoStart    = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.TEMPO_RUN)
+  const intervalStart = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.INTERVAL_RUN)
+  const taperStart    = totalWeeks - TAPER_WEEKS + 1
+
+  if (isTaperWeek && sessionType === 'TEMPO_RUN') {
+    // Taper uses 60% of the actual peak tempo (last interpolated pre-interval week)
+    const lastTempoWeek = intervalStart - 1
+    const phaseLen = intervalStart - tempoStart
+    const progress = phaseLen > 0 ? Math.min((lastTempoWeek - tempoStart) / phaseLen, 1) : 1
+    const actualPeak = Math.round(
+      QUALITY_SESSION_DURATIONS.TEMPO_RUN.startMin +
+      progress * (QUALITY_SESSION_DURATIONS.TEMPO_RUN.peakMin - QUALITY_SESSION_DURATIONS.TEMPO_RUN.startMin)
+    )
+    return Math.round(actualPeak * QUALITY_SESSION_DURATIONS.TEMPO_RUN.taperMultiplier)
+  }
+
+  if (sessionType === 'FARTLEK') {
+    const phaseLen = tempoStart - fartlekStart
+    if (phaseLen <= 0) return QUALITY_SESSION_DURATIONS.FARTLEK.peakMin
+    const progress = Math.min((weekNumber - fartlekStart) / phaseLen, 1)
+    return Math.round(
+      QUALITY_SESSION_DURATIONS.FARTLEK.startMin +
+      progress * (QUALITY_SESSION_DURATIONS.FARTLEK.peakMin - QUALITY_SESSION_DURATIONS.FARTLEK.startMin)
+    )
+  }
+
+  if (sessionType === 'TEMPO_RUN') {
+    const phaseLen = intervalStart - tempoStart
+    if (phaseLen <= 0) return QUALITY_SESSION_DURATIONS.TEMPO_RUN.peakMin
+    const progress = Math.min((weekNumber - tempoStart) / phaseLen, 1)
+    return Math.round(
+      QUALITY_SESSION_DURATIONS.TEMPO_RUN.startMin +
+      progress * (QUALITY_SESSION_DURATIONS.TEMPO_RUN.peakMin - QUALITY_SESSION_DURATIONS.TEMPO_RUN.startMin)
+    )
+  }
+
+  // INTERVAL_RUN
+  const phaseLen = taperStart - intervalStart
+  if (phaseLen <= 0) return QUALITY_SESSION_DURATIONS.INTERVAL_RUN.peakMin
+  const progress = Math.min((weekNumber - intervalStart) / phaseLen, 1)
+  return Math.round(
+    QUALITY_SESSION_DURATIONS.INTERVAL_RUN.startMin +
+    progress * (QUALITY_SESSION_DURATIONS.INTERVAL_RUN.peakMin - QUALITY_SESSION_DURATIONS.INTERVAL_RUN.startMin)
+  )
+}
+
+const QUALITY_TITLES: Record<string, string> = {
+  FARTLEK: 'Fartlek Run',
+  TEMPO_RUN: 'Tempo Run',
+  INTERVAL_RUN: 'Interval Run',
+}
+
+function buildWeekSessions(
+  weekNumber: number,
+  totalWeeks: number,
+  distanceKm: number,
+  longRunKm: number,
+  profile: UserProfileInput,
+  strengthSessionCount: number,
+  strengthSessionIndex: number,
+  weekStart: Date,
+  isRecoveryWeek: boolean
+): SessionSkeleton[] {
+  const level = profile.experienceLevel
+  const runDays = Math.max(2, profile.availableDaysPerWeek - strengthSessionCount)
+  const isTaperWeek = weekNumber > totalWeeks - TAPER_WEEKS
+  const isWalkRunPhase = level === 'NEVER' && weekNumber <= 4
+  const sessions: SessionSkeleton[] = []
+
+  const qualityType = pickQualitySessionType(
+    weekNumber, totalWeeks, isRecoveryWeek, isTaperWeek, level, profile.availableDaysPerWeek
+  )
+
+  const runDaySlots = distributeRunDays(runDays, strengthSessionCount, profile.availableDaysPerWeek)
+
+  // Easy runs share the volume remaining after the long run
+  const easyRunDays = Math.max(1, runDays - (isTaperWeek ? 0 : 1))
+  const easyVolume = Math.max(0, distanceKm - (isTaperWeek ? 0 : longRunKm))
+  const easyDist = Math.round((easyVolume / easyRunDays) * 10) / 10
+
+  let longRunAssigned = false
+  let qualityAssigned = false
+  let sessionIdx = 0
+
+  const msPerDay = 24 * 60 * 60 * 1000
+
+  for (let day = 1; day <= 7; day++) {
+    const isRunDay = runDaySlots.run.includes(day)
+    const isStrengthDay = runDaySlots.strength.includes(day)
+    const sessionDate = new Date(weekStart.getTime() + (day - 1) * msPerDay)
+
+    if (isStrengthDay) {
+      const exercises = getStrengthSessionExercises(strengthSessionIndex + sessionIdx)
+      sessions.push({
+        dayOfWeek: day,
+        sessionDate,
+        sessionType: 'STRENGTH',
+        title: 'Strength Training',
+        targetDurationMinutes: 30,
+        targetDistanceKm: null,
+        exercises,
+        difficultyLabel: 'MODERATE',
+      })
+      sessionIdx++
+    } else if (isRunDay) {
+      const isLongRunDay = !longRunAssigned && !isWalkRunPhase && day >= 5
+      if (isLongRunDay) {
+        longRunAssigned = true
+        sessions.push({
+          dayOfWeek: day,
+          sessionDate,
+          sessionType: 'LONG_RUN',
+          title: 'Long Run',
+          targetDurationMinutes: Math.round(longRunKm / DEFAULT_EASY_PACE_KM_PER_MIN),
+          targetDistanceKm: longRunKm,
+          exercises: null,
+          difficultyLabel: 'MODERATE',
+        })
+      } else if (qualityType && !qualityAssigned && !isWalkRunPhase) {
+        qualityAssigned = true
+        sessions.push({
+          dayOfWeek: day,
+          sessionDate,
+          sessionType: qualityType,
+          title: QUALITY_TITLES[qualityType],
+          targetDurationMinutes: getQualityDuration(qualityType, weekNumber, totalWeeks, isTaperWeek),
+          targetDistanceKm: null,
+          exercises: null,
+          difficultyLabel: qualityType === 'FARTLEK' ? 'MODERATE' : 'HARD',
+        })
+      } else {
+        const easyType = isWalkRunPhase ? 'WALK_RUN' : 'EASY_RUN'
+        const dist = isTaperWeek ? Math.round(easyDist * 0.5 * 10) / 10 : easyDist
+        sessions.push({
+          dayOfWeek: day,
+          sessionDate,
+          sessionType: easyType,
+          title: easyType === 'WALK_RUN' ? 'Walk/Run Intervals' : 'Easy Run',
+          targetDurationMinutes: Math.round(Math.max(dist, 1) / DEFAULT_EASY_PACE_KM_PER_MIN),
+          targetDistanceKm: dist,
+          exercises: null,
+          difficultyLabel: 'EASY',
+        })
+      }
+    } else {
+      sessions.push({
+        dayOfWeek: day,
+        sessionDate,
+        sessionType: 'REST',
+        title: 'Rest Day',
+        targetDurationMinutes: null,
+        targetDistanceKm: null,
+        exercises: null,
+        difficultyLabel: null,
+      })
+    }
+  }
+
+  return sessions
+}
+
+function distributeRunDays(
+  runDays: number,
+  strengthDays: number,
+  totalAvailable: number
+): { run: number[]; strength: number[] } {
+  // Simple distribution: strength on Mon/Wed, long run on Sat, easy runs fill remaining
+  const allDays = Array.from({ length: totalAvailable }, (_, i) => i + 1)
+  const strengthSlots = strengthDays > 0 ? [1, 3].slice(0, strengthDays) : []
+  const runSlots: number[] = []
+  let longRunPlaced = false
+
+  for (const day of [6, 7, 5, 4, 2]) {
+    if (runSlots.length >= runDays) break
+    if (!strengthSlots.includes(day)) {
+      if (!longRunPlaced && day >= 5) {
+        runSlots.push(day)
+        longRunPlaced = true
+      } else if (longRunPlaced || runSlots.length < runDays - 1) {
+        runSlots.push(day)
+      }
+    }
+  }
+
+  // Fill remaining run slots if needed
+  for (const day of allDays) {
+    if (runSlots.length >= runDays) break
+    if (!strengthSlots.includes(day) && !runSlots.includes(day)) {
+      runSlots.push(day)
+    }
+  }
+
+  return { run: runSlots.sort((a, b) => a - b), strength: strengthSlots }
+}
+
+export function generatePlanSkeleton(
+  profile: UserProfileInput,
+  raceDate: Date
+): PlanSkeleton {
+  const startDate = new Date()
+  startDate.setHours(0, 0, 0, 0)
+
+  const msPerWeek = 7 * 24 * 60 * 60 * 1000
+  const weeksUntilRace = Math.floor((raceDate.getTime() - startDate.getTime()) / msPerWeek)
+  const totalWeeks = Math.max(MIN_WEEKS, Math.min(weeksUntilRace, IDEAL_WEEKS[profile.experienceLevel]))
+
+  const [startVolMin, startVolMax] = STARTING_VOLUME_KM[profile.experienceLevel]
+  let currentVolume = (startVolMin + startVolMax) / 2
+
+  const strengthPerWeek = determineStrengthSessions(profile)
+  let strengthSessionIndex = 0
+
+  const longRunStart = LONG_RUN_START_KM[profile.experienceLevel]
+  const longRunPeak = LONG_RUN_PEAK_KM[profile.experienceLevel]
+  const peakBuildWeek = totalWeeks - TAPER_WEEKS
+
+  const weeks: WeekSkeleton[] = []
+  let weekVolume = currentVolume
+  let peakVolume = currentVolume
+  let cyclePosition = 0 // 0-based within build+recovery cycle
+
+  for (let w = 0; w < totalWeeks; w++) {
+    const weekNumber = w + 1
+    const isTaperWeek = w >= totalWeeks - TAPER_WEEKS
+
+    const weekStart = new Date(startDate.getTime() + w * msPerWeek)
+    const weekEnd = new Date(weekStart.getTime() + 6 * 24 * 60 * 60 * 1000)
+
+    let isRecoveryWeek = false
+    let distanceThisWeek: number
+
+    if (isTaperWeek) {
+      const taperIdx = w - (totalWeeks - TAPER_WEEKS)
+      distanceThisWeek = taperIdx === 0
+        ? Math.round(peakVolume * TAPER_WEEK_1_MULTIPLIER * 10) / 10
+        : Math.round(peakVolume * TAPER_WEEK_2_MULTIPLIER * 10) / 10
+    } else {
+      const cycleLen = BUILD_CYCLE_LENGTH + RECOVERY_CYCLE_LENGTH
+      const posInCycle = cyclePosition % cycleLen
+
+      if (posInCycle === BUILD_CYCLE_LENGTH) {
+        // Recovery week
+        isRecoveryWeek = true
+        distanceThisWeek = Math.round(weekVolume * RECOVERY_WEEK_MULTIPLIER * 10) / 10
+        cyclePosition++
+      } else {
+        // Build week
+        distanceThisWeek = Math.round(weekVolume * 10) / 10
+        peakVolume = Math.max(peakVolume, distanceThisWeek)
+        weekVolume = Math.round(nextVolume(distanceThisWeek) * 10) / 10
+        cyclePosition++
+      }
+    }
+
+    // Long run builds independently toward its peak, then tapers
+    let longRunKm: number
+    if (isTaperWeek) {
+      const taperIdx = w - (totalWeeks - TAPER_WEEKS)
+      const multiplier = taperIdx === 0 ? TAPER_WEEK_1_MULTIPLIER : TAPER_WEEK_2_MULTIPLIER
+      longRunKm = Math.round(longRunPeak * multiplier * 10) / 10
+    } else if (isRecoveryWeek) {
+      const progress = Math.min(peakBuildWeek > 1 ? (weekNumber - 1) / (peakBuildWeek - 1) : 1, 1)
+      const baseLongRun = longRunStart + progress * (longRunPeak - longRunStart)
+      longRunKm = Math.round(baseLongRun * RECOVERY_WEEK_MULTIPLIER * 10) / 10
+    } else {
+      const progress = Math.min(peakBuildWeek > 1 ? (weekNumber - 1) / (peakBuildWeek - 1) : 1, 1)
+      longRunKm = Math.round((longRunStart + progress * (longRunPeak - longRunStart)) * 10) / 10
+    }
+
+    const strengthCount = strengthPerWeek[Math.min(w, strengthPerWeek.length - 1)]
+    const sessions = buildWeekSessions(
+      weekNumber,
+      totalWeeks,
+      distanceThisWeek,
+      longRunKm,
+      profile,
+      strengthCount,
+      strengthSessionIndex,
+      weekStart,
+      isRecoveryWeek
+    )
+
+    strengthSessionIndex += strengthCount
+
+    weeks.push({
+      weekNumber,
+      startDate: weekStart,
+      endDate: weekEnd,
+      totalDistanceKm: distanceThisWeek,
+      isRecoveryWeek,
+      isTaperWeek,
+      sessions,
+    })
+  }
+
+  return {
+    startDate,
+    raceDate,
+    totalWeeks,
+    experienceLevel: profile.experienceLevel,
+    weeks,
+  }
+}

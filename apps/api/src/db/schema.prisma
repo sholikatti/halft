@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id              String          @id @default(uuid())
+  email           String          @unique
+  passwordHash    String
+  createdAt       DateTime        @default(now())
+  profile         UserProfile?
+  onboardingState OnboardingState?
+  plans           TrainingPlan[]
+  loggedRuns      LoggedRun[]
+}
+
+model UserProfile {
+  id                   String          @id @default(uuid())
+  userId               String          @unique
+  user                 User            @relation(fields: [userId], references: [id])
+  experienceLevel      ExperienceLevel
+  availableDaysPerWeek Int
+  goalRaceDate         DateTime
+  strengthTrains       Boolean
+  strengthDaysPerWeek  Int?
+  createdAt            DateTime        @default(now())
+}
+
+model OnboardingState {
+  id          String    @id @default(uuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id])
+  currentStep Int       @default(1)
+  answers     Json      @default("{}")
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+model TrainingPlan {
+  id              String       @id @default(uuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id])
+  status          PlanStatus   @default(GENERATING)
+  startDate       DateTime
+  raceDate        DateTime
+  totalWeeks      Int
+  experienceLevel ExperienceLevel
+  createdAt       DateTime     @default(now())
+  weeks           TrainingWeek[]
+
+  @@index([userId, status])
+}
+
+model TrainingWeek {
+  id               String       @id @default(uuid())
+  planId           String
+  plan             TrainingPlan @relation(fields: [planId], references: [id])
+  weekNumber       Int
+  startDate        DateTime
+  endDate          DateTime
+  totalDistanceKm  Decimal      @db.Decimal(5, 2)
+  isRecoveryWeek   Boolean      @default(false)
+  isTaperWeek      Boolean      @default(false)
+  sessions         Session[]
+
+  @@index([planId, weekNumber])
+}
+
+model Session {
+  id                    String            @id @default(uuid())
+  weekId                String
+  week                  TrainingWeek      @relation(fields: [weekId], references: [id])
+  dayOfWeek             Int
+  sessionDate           DateTime?
+  sessionType           SessionType
+  title                 String
+  description           String?
+  coachingTip           String?
+  targetDurationMinutes Int?
+  targetDistanceKm      Decimal?          @db.Decimal(5, 2)
+  exercises             Json?
+  difficultyLabel       DifficultyLabel?
+  descriptionStatus     DescriptionStatus @default(PENDING)
+  completionStatus      CompletionStatus  @default(INCOMPLETE)
+  loggedRunId           String?
+  loggedRun             LoggedRun?        @relation(fields: [loggedRunId], references: [id], onDelete: SetNull)
+  createdAt             DateTime          @default(now())
+
+  @@index([weekId, dayOfWeek])
+  @@index([descriptionStatus])
+  @@index([sessionDate])
+  @@index([loggedRunId])
+}
+
+model LoggedRun {
+  id              String          @id @default(uuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id])
+  date            DateTime
+  distanceKm      Decimal         @db.Decimal(6, 2)
+  durationMinutes Int
+  effortLabel     DifficultyLabel?
+  notes           String?
+  createdAt       DateTime        @default(now())
+  sessions        Session[]
+
+  @@index([userId, date])
+}
+
+enum ExperienceLevel {
+  NEVER
+  OCCASIONALLY
+  REGULARLY_5K
+}
+
+enum PlanStatus {
+  GENERATING
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum SessionType {
+  WALK_RUN
+  EASY_RUN
+  LONG_RUN
+  FARTLEK
+  TEMPO_RUN
+  INTERVAL_RUN
+  STRENGTH
+  REST
+}
+
+enum DifficultyLabel {
+  EASY
+  MODERATE
+  HARD
+}
+
+enum DescriptionStatus {
+  PENDING
+  READY
+  FAILED
+}
+
+enum CompletionStatus {
+  INCOMPLETE
+  COMPLETE_MANUAL
+  COMPLETE_AUTO
+  SKIPPED
+}
