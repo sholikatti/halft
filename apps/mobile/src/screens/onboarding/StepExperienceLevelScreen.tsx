@@ -1,7 +1,8 @@
 import React from 'react'
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
+import { CheckCircle2 } from 'lucide-react-native'
 import { useOnboardingStore, ExperienceLevel } from '../../store/onboarding-store'
-import { colors, spacing, radius, typography } from '../../theme'
+import { colors, spacing, radius, typography, shadows } from '../../theme'
 
 const OPTIONS: { label: string; value: ExperienceLevel; description: string }[] = [
   { label: "I've never run before", value: 'NEVER', description: 'Walk/run intervals to start' },
@@ -37,8 +38,11 @@ export default function StepExperienceLevelScreen({ onNext }: Props) {
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
               >
-                <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>{opt.label}</Text>
-                <Text style={[styles.optionDesc, selected && styles.optionDescSelected]}>{opt.description}</Text>
+                <View style={styles.optionText}>
+                  <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>{opt.label}</Text>
+                  <Text style={[styles.optionDesc, selected && styles.optionDescSelected]}>{opt.description}</Text>
+                </View>
+                {selected && <CheckCircle2 size={20} color={colors.accent} strokeWidth={2} />}
               </TouchableOpacity>
             )
           })}
@@ -51,24 +55,26 @@ export default function StepExperienceLevelScreen({ onNext }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
-  inner: { width: '100%', maxWidth: 400, paddingHorizontal: spacing.lg },
+  inner: { width: '100%', maxWidth: 420, paddingHorizontal: spacing.lg },
   question: { ...typography.h2, textAlign: 'center', marginBottom: spacing.sm },
   hint: { ...typography.body, textAlign: 'center', marginBottom: spacing.xl },
   options: { gap: spacing.sm },
   option: {
-    padding: spacing.md + 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing.lg,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   optionSelected: {
-    borderColor: colors.accent,
     backgroundColor: colors.accentLight,
+    ...shadows.soft,
   },
-  optionLabel: { ...typography.bodyStrong, marginBottom: 2 },
+  optionText: { flex: 1 },
+  optionLabel: { ...typography.bodyStrong, marginBottom: 3 },
   optionLabelSelected: { color: colors.accent },
-  optionDesc: { ...typography.caption, color: colors.textMuted },
+  optionDesc: { ...typography.caption },
   optionDescSelected: { color: colors.accent },
   disclosure: { ...typography.caption, textAlign: 'center', marginTop: spacing.xl, fontStyle: 'italic' },
 })

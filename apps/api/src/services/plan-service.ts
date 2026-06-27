@@ -153,7 +153,7 @@ export async function getWeek(userId: string, planId: string, weekId: string) {
   if (!week) throw Object.assign(new Error('Week not found'), { statusCode: 404, code: 'NOT_FOUND' })
   if (week.plan.userId !== userId) throw Object.assign(new Error('Forbidden'), { statusCode: 403, code: 'FORBIDDEN' })
   if (week.planId !== planId) throw Object.assign(new Error('Not found'), { statusCode: 404, code: 'NOT_FOUND' })
-  return formatWeekResponse(week)
+  return formatWeekResponse(week, week.plan.raceDate)
 }
 
 export async function getSession(userId: string, sessionId: string) {
@@ -185,9 +185,12 @@ function formatSessionResponse(session: any, weekNumber: number) {
   }
 }
 
-function formatWeekResponse(week: any) {
+function formatWeekResponse(week: any, raceDate?: Date) {
   const sessions = week.sessions.map((s: any) => formatSessionResponse(s, week.weekNumber))
   const activeSessions = sessions.filter((s: any) => s.session_type !== 'REST')
+  const isRaceWeek = raceDate
+    ? raceDate >= week.startDate && raceDate <= new Date(week.endDate.getTime() + 24 * 60 * 60 * 1000)
+    : false
   return {
     week_id: week.id,
     week_number: week.weekNumber,
@@ -196,6 +199,7 @@ function formatWeekResponse(week: any) {
     total_distance_km: Number(week.totalDistanceKm),
     is_recovery_week: week.isRecoveryWeek,
     is_taper_week: week.isTaperWeek,
+    is_race_week: isRaceWeek,
     completion_summary: {
       total_sessions: sessions.length,
       active_sessions: activeSessions.length,
@@ -205,6 +209,38 @@ function formatWeekResponse(week: any) {
     },
     sessions,
   }
+}
+
+export async function updateRaceDate(userId: string, newRaceDateStr: string) {
+  const MIN_WEEKS = 10
+  const minDate = new Date(Date.now() + MIN_WEEKS * 7 * 24 * 60 * 60 * 1000)
+  const newRaceDate = new Date(newRaceDateStr)
+  if (isNaN(newRaceDate.getTime()) || newRaceDate < minDate) {
+    throw Object.assign(
+      new Error(`Race date must be at least ${MIN_WEEKS} weeks from today`),
+      { statusCode: 400, code: 'INVALID_RACE_DATE' }
+    )
+  }
+
+  const current = await prisma.trainingPlan.findFirst({
+    where: { userId, status: { in: ['GENERATING', 'ACTIVE'] } },
+  })
+  if (!current) throw Object.assign(new Error('No active plan'), { statusCode: 404, code: 'NO_ACTIVE_PLAN' })
+
+  const profile = await prisma.userProfile.findUnique({ where: { userId } })
+  if (!profile) throw Object.assign(new Error('Profile not found'), { statusCode: 404, code: 'PROFILE_NOT_FOUND' })
+
+  // Archive existing plan then regenerate with new race date
+  await prisma.trainingPlan.update({ where: { id: current.id }, data: { status: 'ARCHIVED' } })
+  await prisma.userProfile.update({ where: { userId }, data: { goalRaceDate: newRaceDate } })
+
+  return createPlan(userId, {
+    experience_level: profile.experienceLevel,
+    available_days_per_week: profile.availableDaysPerWeek,
+    strength_trains: profile.strengthTrains,
+    strength_days_per_week: profile.strengthDaysPerWeek ?? null,
+    goal_race_date: newRaceDateStr,
+  })
 }
 
 export async function updateSessionCompletion(userId: string, sessionId: string, status: string) {
@@ -241,6 +277,6 @@ function formatPlanResponse(plan: any, availableDaysPerWeek?: number) {
     race_date: plan.raceDate.toISOString().split('T')[0],
     quality_sessions_excluded: qualityExcluded,
     quality_exclusion_reason: qualityExcluded ? QUALITY_EXCLUSION_REASON : null,
-    weeks: plan.weeks.map((w: any) => formatWeekResponse(w)),
+    weeks: plan.weeks.map((w: any) => formatWeekResponse(w, plan.raceDate)),
   }
 }

@@ -26,8 +26,8 @@ export const STARTING_VOLUME_KM: Record<string, [number, number]> = {
 
 export const IDEAL_WEEKS: Record<string, number> = {
   NEVER:        20,
-  OCCASIONALLY: 16,
-  REGULARLY_5K: 12,
+  OCCASIONALLY: 20,
+  REGULARLY_5K: 24,
 }
 
 export const BUILD_CYCLE_LENGTH = 3   // weeks of progressive build

@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify'
-import { getCurrentPlan, getWeek, getSession, updateSessionCompletion } from '../../services/plan-service.js'
+import { getCurrentPlan, getWeek, getSession, updateSessionCompletion, updateRaceDate } from '../../services/plan-service.js'
 
 export default async function planRoutes(app: FastifyInstance) {
   app.get('/plans/current', { preHandler: app.authenticate }, async (request, reply) => {
@@ -23,6 +23,14 @@ export default async function planRoutes(app: FastifyInstance) {
     const session = await getSession(userId, session_id)
     app.log.info({ userId, sessionId: session_id }, 'Session retrieved')
     return reply.send(session)
+  })
+
+  app.patch('/plans/current/race-date', { preHandler: app.authenticate }, async (request, reply) => {
+    const { userId } = request.user
+    const { race_date } = request.body as { race_date: string }
+    const plan = await updateRaceDate(userId, race_date)
+    app.log.info({ userId, newRaceDate: race_date }, 'Race date updated, plan regenerated')
+    return reply.send(plan)
   })
 
   app.patch('/sessions/:session_id/completion', { preHandler: app.authenticate }, async (request, reply) => {

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
 import { useOnboardingStore } from '../../store/onboarding-store'
-import { colors, spacing, radius, typography } from '../../theme'
+import { colors, spacing, radius, typography, shadows } from '../../theme'
 
 interface Props {
   onNext: (value: number) => void
@@ -46,23 +46,22 @@ export default function StepAvailableDaysScreen({ onNext }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
-  inner: { width: '100%', maxWidth: 400, paddingHorizontal: spacing.lg },
+  inner: { width: '100%', maxWidth: 420, paddingHorizontal: spacing.lg },
   question: { ...typography.h2, textAlign: 'center', marginBottom: spacing.sm },
   hint: { ...typography.body, textAlign: 'center', marginBottom: spacing.xl },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'center' },
   dayButton: {
-    width: 88,
-    height: 88,
+    width: 92,
+    height: 92,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
-  dayButtonSelected: { borderColor: colors.accent, backgroundColor: colors.accent },
-  dayNum: { fontSize: 28, fontWeight: '700', color: colors.text },
-  dayNumSelected: { color: colors.background },
-  dayLabel: { fontSize: 13, color: colors.textMuted },
-  dayLabelSelected: { color: colors.background },
+  dayButtonSelected: { backgroundColor: colors.accent, ...shadows.soft },
+  dayNum: { fontSize: 30, fontWeight: '700', color: colors.text, fontFamily: 'Nunito_700Bold' },
+  dayNumSelected: { color: colors.surface },
+  dayLabel: { fontSize: 13, color: colors.textMuted, fontFamily: 'Nunito_400Regular' },
+  dayLabelSelected: { color: colors.surface },
 })

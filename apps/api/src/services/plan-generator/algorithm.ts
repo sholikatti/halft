@@ -47,6 +47,7 @@ export interface WeekSkeleton {
   totalDistanceKm: number
   isRecoveryWeek: boolean
   isTaperWeek: boolean
+  isRaceWeek: boolean
   sessions: SessionSkeleton[]
 }
 
@@ -254,6 +255,52 @@ function buildWeekSessions(
   return sessions
 }
 
+function buildRaceWeekSessions(raceDate: Date, weekStart: Date): SessionSkeleton[] {
+  const msPerDay = 24 * 60 * 60 * 1000
+  const raceDayOfWeek = Math.round((raceDate.getTime() - weekStart.getTime()) / msPerDay) + 1
+  const sessions: SessionSkeleton[] = []
+
+  for (let day = 1; day <= 7; day++) {
+    const sessionDate = new Date(weekStart.getTime() + (day - 1) * msPerDay)
+    if (day === raceDayOfWeek) {
+      sessions.push({
+        dayOfWeek: day,
+        sessionDate,
+        sessionType: 'LONG_RUN',
+        title: 'Race Day',
+        targetDurationMinutes: null,
+        targetDistanceKm: null,
+        exercises: null,
+        difficultyLabel: 'HARD',
+      })
+    } else if (day === raceDayOfWeek - 1) {
+      sessions.push({
+        dayOfWeek: day,
+        sessionDate,
+        sessionType: 'EASY_RUN',
+        title: 'Pre-Race Shakeout',
+        targetDurationMinutes: 20,
+        targetDistanceKm: 3,
+        exercises: null,
+        difficultyLabel: 'EASY',
+      })
+    } else {
+      sessions.push({
+        dayOfWeek: day,
+        sessionDate,
+        sessionType: 'REST',
+        title: 'Rest Day',
+        targetDurationMinutes: null,
+        targetDistanceKm: null,
+        exercises: null,
+        difficultyLabel: null,
+      })
+    }
+  }
+
+  return sessions
+}
+
 function distributeRunDays(
   runDays: number,
   strengthDays: number,
@@ -296,7 +343,7 @@ export function generatePlanSkeleton(
   startDate.setHours(0, 0, 0, 0)
 
   const msPerWeek = 7 * 24 * 60 * 60 * 1000
-  const weeksUntilRace = Math.floor((raceDate.getTime() - startDate.getTime()) / msPerWeek)
+  const weeksUntilRace = Math.ceil((raceDate.getTime() - startDate.getTime()) / msPerWeek)
   const totalWeeks = Math.max(MIN_WEEKS, Math.min(weeksUntilRace, IDEAL_WEEKS[profile.experienceLevel]))
 
   const [startVolMin, startVolMax] = STARTING_VOLUME_KM[profile.experienceLevel]
@@ -307,16 +354,25 @@ export function generatePlanSkeleton(
 
   const longRunStart = LONG_RUN_START_KM[profile.experienceLevel]
   const longRunPeak = LONG_RUN_PEAK_KM[profile.experienceLevel]
-  const peakBuildWeek = totalWeeks - TAPER_WEEKS
 
   const weeks: WeekSkeleton[] = []
   let weekVolume = currentVolume
   let peakVolume = currentVolume
   let cyclePosition = 0 // 0-based within build+recovery cycle
 
+  // True when the plan's final week is a partial week containing the race date
+  const lastWeekStart = new Date(startDate.getTime() + (totalWeeks - 1) * msPerWeek)
+  const isLastWeekRaceWeek = raceDate >= lastWeekStart &&
+    raceDate < new Date(lastWeekStart.getTime() + 7 * 24 * 60 * 60 * 1000)
+
+  // Taper anchors to training weeks, excluding race week
+  const trainingWeeks = isLastWeekRaceWeek ? totalWeeks - 1 : totalWeeks
+  const peakBuildWeek = trainingWeeks - TAPER_WEEKS
+
   for (let w = 0; w < totalWeeks; w++) {
     const weekNumber = w + 1
-    const isTaperWeek = w >= totalWeeks - TAPER_WEEKS
+    const isRaceWeek = isLastWeekRaceWeek && w === totalWeeks - 1
+    const isTaperWeek = !isRaceWeek && w >= trainingWeeks - TAPER_WEEKS
 
     const weekStart = new Date(startDate.getTime() + w * msPerWeek)
     const weekEnd = new Date(weekStart.getTime() + 6 * 24 * 60 * 60 * 1000)
@@ -325,7 +381,7 @@ export function generatePlanSkeleton(
     let distanceThisWeek: number
 
     if (isTaperWeek) {
-      const taperIdx = w - (totalWeeks - TAPER_WEEKS)
+      const taperIdx = w - (trainingWeeks - TAPER_WEEKS)
       distanceThisWeek = taperIdx === 0
         ? Math.round(peakVolume * TAPER_WEEK_1_MULTIPLIER * 10) / 10
         : Math.round(peakVolume * TAPER_WEEK_2_MULTIPLIER * 10) / 10
@@ -350,7 +406,7 @@ export function generatePlanSkeleton(
     // Long run builds independently toward its peak, then tapers
     let longRunKm: number
     if (isTaperWeek) {
-      const taperIdx = w - (totalWeeks - TAPER_WEEKS)
+      const taperIdx = w - (trainingWeeks - TAPER_WEEKS)
       const multiplier = taperIdx === 0 ? TAPER_WEEK_1_MULTIPLIER : TAPER_WEEK_2_MULTIPLIER
       longRunKm = Math.round(longRunPeak * multiplier * 10) / 10
     } else if (isRecoveryWeek) {
@@ -362,18 +418,20 @@ export function generatePlanSkeleton(
       longRunKm = Math.round((longRunStart + progress * (longRunPeak - longRunStart)) * 10) / 10
     }
 
-    const strengthCount = strengthPerWeek[Math.min(w, strengthPerWeek.length - 1)]
-    const sessions = buildWeekSessions(
-      weekNumber,
-      totalWeeks,
-      distanceThisWeek,
-      longRunKm,
-      profile,
-      strengthCount,
-      strengthSessionIndex,
-      weekStart,
-      isRecoveryWeek
-    )
+    const strengthCount = isRaceWeek ? 0 : strengthPerWeek[Math.min(w, strengthPerWeek.length - 1)]
+    const sessions = isRaceWeek
+      ? buildRaceWeekSessions(raceDate, weekStart)
+      : buildWeekSessions(
+          weekNumber,
+          trainingWeeks,
+          distanceThisWeek,
+          longRunKm,
+          profile,
+          strengthCount,
+          strengthSessionIndex,
+          weekStart,
+          isRecoveryWeek
+        )
 
     strengthSessionIndex += strengthCount
 
@@ -381,9 +439,10 @@ export function generatePlanSkeleton(
       weekNumber,
       startDate: weekStart,
       endDate: weekEnd,
-      totalDistanceKm: distanceThisWeek,
+      totalDistanceKm: isRaceWeek ? 3 : distanceThisWeek,
       isRecoveryWeek,
       isTaperWeek,
+      isRaceWeek,
       sessions,
     })
   }

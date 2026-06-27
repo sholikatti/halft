@@ -1,7 +1,8 @@
 import React from 'react'
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
+import { CheckCircle2 } from 'lucide-react-native'
 import { useOnboardingStore } from '../../store/onboarding-store'
-import { colors, spacing, radius, typography } from '../../theme'
+import { colors, spacing, radius, typography, shadows } from '../../theme'
 
 interface Props {
   onNext: (strengthTrains: boolean) => void
@@ -35,6 +36,7 @@ export default function StepStrengthTrainsScreen({ onNext }: Props) {
                 onPress={() => handleSelect(value)}
               >
                 <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{label}</Text>
+                {selected && <CheckCircle2 size={20} color={colors.accent} strokeWidth={2} />}
               </TouchableOpacity>
             )
           })}
@@ -46,19 +48,20 @@ export default function StepStrengthTrainsScreen({ onNext }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
-  inner: { width: '100%', maxWidth: 400, paddingHorizontal: spacing.lg },
+  inner: { width: '100%', maxWidth: 420, paddingHorizontal: spacing.lg },
   question: { ...typography.h2, textAlign: 'center', marginBottom: spacing.sm },
   hint: { ...typography.body, textAlign: 'center', marginBottom: spacing.xl },
   options: { gap: spacing.sm },
   option: {
-    padding: spacing.md + 4,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.border,
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.background,
+    justifyContent: 'space-between',
+    padding: spacing.lg,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
-  optionSelected: { borderColor: colors.accent, backgroundColor: colors.accentLight },
+  optionSelected: { backgroundColor: colors.accentLight, ...shadows.soft },
   optionText: { ...typography.bodyStrong },
   optionTextSelected: { color: colors.accent },
 })

@@ -44,6 +44,7 @@ export interface TrainingWeek {
   totalDistanceKm: number
   isRecoveryWeek: boolean
   isTaperWeek: boolean
+  isRaceWeek: boolean
   sessions: Session[]
   completionSummary?: CompletionSummary
 }
@@ -64,6 +65,7 @@ interface PlanState {
   isLoading: boolean
   error: string | null
   setPlan: (plan: TrainingPlan) => void
+  clearPlan: () => void
   updatePlanStatus: (status: PlanStatus) => void
   updateSession: (sessionId: string, patch: Partial<Pick<Session, 'completionStatus' | 'linkedRunId'>>) => void
   setLoading: (loading: boolean) => void
@@ -75,6 +77,7 @@ export const usePlanStore = create<PlanState>((set) => ({
   isLoading: false,
   error: null,
   setPlan: (plan) => set({ plan }),
+  clearPlan: () => set({ plan: null }),
   updatePlanStatus: (status) =>
     set((state) => (state.plan ? { plan: { ...state.plan, status } } : {})),
   updateSession: (sessionId, patch) =>

@@ -1,27 +1,21 @@
 import React from 'react'
+import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native'
+import {
+  Wind, Activity, Route, Zap, Flame, Timer, Dumbbell, Moon, ClipboardList,
+  ChevronLeft, ChevronRight, CheckCircle2, MinusCircle,
+} from 'lucide-react-native'
+import { usePlanStore, Session } from '../../store/plan-store'
+import { colors, spacing, radius, typography, shadows } from '../../theme'
 
 function kmAndMiles(km: number) {
   return `${km} km (${(km * 0.621371).toFixed(1)} mi)`
 }
-import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native'
-import { usePlanStore, Session } from '../../store/plan-store'
-import { colors, spacing, radius, typography } from '../../theme'
 
-const SESSION_ICONS: Record<string, string> = {
-  WALK_RUN: '🚶',
-  EASY_RUN: '🏃',
-  LONG_RUN: '🏃',
-  FARTLEK: '⚡',
-  TEMPO_RUN: '🔥',
-  INTERVAL_RUN: '⏱️',
-  STRENGTH: '💪',
-  REST: '😴',
-}
-
+// MODERATE uses a warm neutral so it stays cohesive with the sage palette
 const DIFFICULTY_COLORS: Record<string, string> = {
-  EASY: colors.accent,
-  MODERATE: colors.accent,
-  HARD: colors.accent,
+  EASY: colors.success,
+  MODERATE: colors.textMuted,
+  HARD: colors.danger,
 }
 
 const RUN_TYPES = new Set(['WALK_RUN', 'EASY_RUN', 'LONG_RUN', 'FARTLEK', 'TEMPO_RUN', 'INTERVAL_RUN'])
@@ -32,13 +26,30 @@ interface Props {
   onBack: () => void
 }
 
+function SessionTypeIcon({ type, faded }: { type: string; faded: boolean }) {
+  const isRun = RUN_TYPES.has(type)
+  const base = faded ? colors.textDisabled : isRun ? colors.accent : colors.textMuted
+  const props = { size: 20, color: base, strokeWidth: 1.8 }
+  switch (type) {
+    case 'WALK_RUN':     return <Wind {...props} />
+    case 'EASY_RUN':     return <Activity {...props} />
+    case 'LONG_RUN':     return <Route {...props} />
+    case 'FARTLEK':      return <Zap {...props} />
+    case 'TEMPO_RUN':    return <Flame {...props} />
+    case 'INTERVAL_RUN': return <Timer {...props} />
+    case 'STRENGTH':     return <Dumbbell {...props} />
+    case 'REST':         return <Moon {...props} />
+    default:             return <ClipboardList {...props} />
+  }
+}
+
 export default function WeekDetailScreen({ weekId, onSelectSession, onBack }: Props) {
   const { plan } = usePlanStore()
   const week = plan?.weeks.find((w) => w.weekId === weekId)
 
   if (!week) return null
 
-  const label = week.isRecoveryWeek ? 'Recovery Week' : week.isTaperWeek ? 'Taper Week' : `Week ${week.weekNumber}`
+  const label = week.isRaceWeek ? 'Race Week' : week.isRecoveryWeek ? 'Recovery Week' : week.isTaperWeek ? 'Taper Week' : `Week ${week.weekNumber}`
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
   const summary = week.completionSummary
   const completedCount = summary?.completed_sessions ?? 0
@@ -48,19 +59,23 @@ export default function WeekDetailScreen({ weekId, onSelectSession, onBack }: Pr
   return (
     <View style={styles.container}>
       <TouchableOpacity style={styles.back} onPress={onBack}>
-        <Text style={styles.backText}>‹ Plan</Text>
+        <ChevronLeft size={18} color={colors.accent} strokeWidth={2} />
+        <Text style={styles.backText}>Plan</Text>
       </TouchableOpacity>
       <View style={styles.header}>
         <Text style={styles.title}>{label}</Text>
         <Text style={styles.meta}>{kmAndMiles(week.totalDistanceKm)} · {activeCount} active sessions</Text>
-        {summary && (
-          <View style={styles.summarySection}>
-            <Text style={styles.summaryText}>{completedCount} of {activeCount} sessions done</Text>
-            <View style={styles.progressBar}>
-              <View style={[styles.progressFill, { width: `${Math.round(progressPct * 100)}%` as any }]} />
-            </View>
+        <View style={styles.progressSection}>
+          <View style={styles.progressLabelRow}>
+            <Text style={styles.progressText}>
+              {completedCount} of {activeCount} sessions done
+            </Text>
+            <Text style={styles.progressPct}>{Math.round(progressPct * 100)}%</Text>
           </View>
-        )}
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: progressPct > 0 ? `${Math.round(progressPct * 100)}%` as any : 0 }]} />
+          </View>
+        </View>
       </View>
       <FlatList
         data={week.sessions}
@@ -80,20 +95,12 @@ export default function WeekDetailScreen({ weekId, onSelectSession, onBack }: Pr
 
 function StatusIndicator({ status }: { status: Session['completionStatus'] }) {
   if (status === 'COMPLETE_AUTO' || status === 'COMPLETE_MANUAL') {
-    return (
-      <View style={[styles.statusCircle, styles.statusDone]}>
-        <Text style={styles.statusCheck}>✓</Text>
-      </View>
-    )
+    return <CheckCircle2 size={22} color={colors.accent} strokeWidth={2} />
   }
   if (status === 'SKIPPED') {
-    return (
-      <View style={[styles.statusCircle, styles.statusSkipped]}>
-        <Text style={styles.statusSkipText}>–</Text>
-      </View>
-    )
+    return <MinusCircle size={22} color={colors.textDisabled} strokeWidth={1.5} />
   }
-  return <View style={[styles.statusCircle, styles.statusEmpty]} />
+  return <View style={styles.statusEmpty} />
 }
 
 function SessionRow({ session, dayLabel, onPress }: { session: Session; dayLabel: string; onPress: () => void }) {
@@ -101,20 +108,31 @@ function SessionRow({ session, dayLabel, onPress }: { session: Session; dayLabel
   const isSkipped = session.completionStatus === 'SKIPPED'
   const isRunSession = RUN_TYPES.has(session.sessionType)
 
+  // Rest days: quiet divider row — no card, no shadow, visually recessive
+  if (isRest) {
+    return (
+      <View style={styles.restRow}>
+        <Moon size={14} color={colors.textDisabled} strokeWidth={1.5} />
+        <Text style={styles.restDayTag}>{dayLabel}</Text>
+        <Text style={styles.restTitle}>{session.title}</Text>
+      </View>
+    )
+  }
+
+  // Active session: full card with presence
   return (
     <TouchableOpacity
-      style={[
-        styles.sessionRow,
-        isRest && styles.restRow,
-        isRunSession && !isRest && styles.runRow,
-      ]}
+      style={[styles.sessionCard, isRunSession && styles.sessionCardRun]}
       onPress={onPress}
-      disabled={isRest}
     >
-      <View style={[styles.leftBorder, isRunSession ? styles.leftBorderAccent : styles.leftBorderGrey]} />
-      <Text style={[styles.icon, isSkipped && styles.iconFaded]}>{SESSION_ICONS[session.sessionType] ?? '📋'}</Text>
+      <View style={[styles.leftBorder, isRunSession ? styles.leftBorderAccent : styles.leftBorderNeutral]} />
+      <View style={[styles.iconWrap, isSkipped && styles.iconWrapFaded]}>
+        <SessionTypeIcon type={session.sessionType} faded={isSkipped} />
+      </View>
       <View style={styles.sessionInfo}>
-        <Text style={[styles.dayLabel, isSkipped && styles.textSkipped]}>{dayLabel}</Text>
+        <View style={styles.dayTagWrap}>
+          <Text style={styles.dayTag}>{dayLabel}</Text>
+        </View>
         <Text style={[styles.sessionTitle, isSkipped && styles.textSkipped]}>{session.title}</Text>
         {session.targetDurationMinutes && (
           <Text style={[styles.sessionMeta, isSkipped && styles.textSkipped]}>{session.targetDurationMinutes} min</Text>
@@ -126,62 +144,96 @@ function SessionRow({ session, dayLabel, onPress }: { session: Session; dayLabel
           <Text style={styles.linkedRun}>Logged run linked</Text>
         )}
       </View>
-      {!isRest && <StatusIndicator status={session.completionStatus} />}
-      {session.difficultyLabel && !isRest && (
-        <View style={[styles.diffBadge, { backgroundColor: (DIFFICULTY_COLORS[session.difficultyLabel] ?? '#999') + '22' }]}>
-          <Text style={[styles.diffText, { color: DIFFICULTY_COLORS[session.difficultyLabel] ?? '#999' }]}>
+      {session.difficultyLabel && (
+        <View style={[styles.diffBadge, { backgroundColor: (DIFFICULTY_COLORS[session.difficultyLabel] ?? colors.textMuted) + '18' }]}>
+          <Text style={[styles.diffText, { color: DIFFICULTY_COLORS[session.difficultyLabel] ?? colors.textMuted }]}>
             {session.difficultyLabel}
           </Text>
         </View>
       )}
-      {!isRest && <Text style={styles.chevron}>›</Text>}
+      <StatusIndicator status={session.completionStatus} />
+      <ChevronRight size={16} color={colors.textDisabled} strokeWidth={1.8} />
     </TouchableOpacity>
   )
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  back: { padding: spacing.md, paddingBottom: 0 },
-  backText: { fontSize: 17, color: colors.accent },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-  title: { ...typography.h2 },
-  meta: { ...typography.body, marginTop: spacing.xs },
-  summarySection: { marginTop: spacing.md },
-  summaryText: { ...typography.caption, marginBottom: 6 },
-  progressBar: { height: 4, backgroundColor: colors.borderLight, borderRadius: 2, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: colors.accent, borderRadius: 2 },
-  list: { padding: spacing.md },
-  sessionRow: {
+  back: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: spacing.md, paddingBottom: spacing.sm },
+  backText: { fontSize: 16, color: colors.accent, fontFamily: 'Nunito_600SemiBold' },
+  header: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+    backgroundColor: colors.background,
+  },
+  title: { ...typography.h2, marginBottom: spacing.xs },
+  meta: { ...typography.body, color: colors.textMuted, fontSize: 14, marginBottom: spacing.md },
+  progressSection: {},
+  progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  progressText: { fontSize: 13, color: colors.textSecondary, fontFamily: 'Nunito_400Regular' },
+  progressPct: { fontSize: 14, fontWeight: '700', color: colors.accent, fontFamily: 'Nunito_700Bold' },
+  progressTrack: { height: 8, backgroundColor: colors.border, borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: colors.accent, borderRadius: 4 },
+
+  list: { padding: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
+
+  // Rest day row — flat, no card
+  restRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  restDayTag: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.textDisabled,
+    fontFamily: 'Nunito_700Bold',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    marginRight: 2,
+  },
+  restTitle: { fontSize: 14, color: colors.textDisabled, fontFamily: 'Nunito_400Regular' },
+
+  // Active session card
+  sessionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: spacing.md,
     paddingRight: spacing.md,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
     overflow: 'hidden',
+    gap: spacing.sm,
+    ...shadows.card,
   },
-  runRow: { backgroundColor: colors.accentLight },
-  restRow: { opacity: 0.55 },
-  leftBorder: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
+  sessionCardRun: { backgroundColor: colors.accentLight },
+  leftBorder: { width: 4, alignSelf: 'stretch' },
   leftBorderAccent: { backgroundColor: colors.accent },
-  leftBorderGrey: { backgroundColor: colors.borderLight },
-  icon: { fontSize: 22, marginLeft: 4 },
-  iconFaded: { opacity: 0.35 },
+  leftBorderNeutral: { backgroundColor: colors.borderLight },
+  iconWrap: { width: 32, alignItems: 'center' },
+  iconWrapFaded: { opacity: 0.4 },
   sessionInfo: { flex: 1 },
-  dayLabel: { ...typography.label },
-  sessionTitle: { ...typography.bodyStrong, marginTop: 2 },
+  dayTagWrap: { marginBottom: 4 },
+  dayTag: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.textMuted,
+    fontFamily: 'Nunito_700Bold',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  sessionTitle: { ...typography.bodyStrong, fontSize: 15 },
   sessionMeta: { ...typography.caption, marginTop: 2 },
   textSkipped: { color: colors.textDisabled, textDecorationLine: 'line-through' },
-  linkedRun: { fontSize: 12, color: colors.accent, marginTop: 3, fontWeight: '600' },
-  statusCircle: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 2 },
-  statusDone: { backgroundColor: colors.accent },
-  statusSkipped: { backgroundColor: colors.borderLight },
-  statusEmpty: { borderWidth: 2, borderColor: colors.border },
-  statusCheck: { color: colors.background, fontSize: 13, fontWeight: '700' },
-  statusSkipText: { color: colors.textMuted, fontSize: 16 },
-  diffBadge: { paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radius.sm },
-  diffText: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  chevron: { fontSize: 20, color: colors.textDisabled },
+  linkedRun: { fontSize: 12, color: colors.accent, marginTop: 3, fontFamily: 'Nunito_600SemiBold' },
+  statusEmpty: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border },
+  diffBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.sm },
+  diffText: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, fontFamily: 'Nunito_700Bold' },
 })
