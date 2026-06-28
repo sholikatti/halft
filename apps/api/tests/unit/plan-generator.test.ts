@@ -1,5 +1,5 @@
 import { generatePlanSkeleton } from '../../src/services/plan-generator/algorithm'
-import { MIN_WEEKS, MAX_VOLUME_INCREASE_RATE, MAX_VOLUME_INCREASE_KM } from '../../src/services/plan-generator/constants'
+import { MIN_WEEKS, MAX_VOLUME_INCREASE_RATE, MAX_VOLUME_INCREASE_KM, WALK_RUN_PHASE_WEEKS } from '../../src/services/plan-generator/constants'
 
 describe('plan-generator algorithm', () => {
   const baseProfile = {
@@ -128,6 +128,95 @@ describe('plan-generator algorithm', () => {
         expect(s.dayOfWeek).toBeGreaterThanOrEqual(1)
         expect(s.dayOfWeek).toBeLessThanOrEqual(7)
       })
+    })
+  })
+
+  describe('day placement — Hal Higdon N1 structure', () => {
+    it('long run always on Sunday (day 7) after the walk/run phase', () => {
+      // Hal Higdon Novice 1: long run on Sunday — universal for all experience levels
+      const plan = generatePlanSkeleton(
+        { ...baseProfile, experienceLevel: 'REGULARLY_5K' },
+        raceDate20Weeks
+      )
+      const nonRaceWeeks = plan.weeks.filter((w) => !w.isRaceWeek)
+      nonRaceWeeks.forEach((w) => {
+        const longRun = w.sessions.find((s) => s.sessionType === 'LONG_RUN')
+        expect(longRun).toBeDefined()
+        expect(longRun!.dayOfWeek).toBe(7)
+      })
+    })
+
+    it('NEVER level: long run on Sunday after the walk/run phase ends', () => {
+      const plan = generatePlanSkeleton({ ...baseProfile, experienceLevel: 'NEVER' }, raceDate20Weeks)
+      const postWalkRunWeeks = plan.weeks.filter(
+        (w) => w.weekNumber > WALK_RUN_PHASE_WEEKS && !w.isRaceWeek
+      )
+      postWalkRunWeeks.forEach((w) => {
+        const longRun = w.sessions.find((s) => s.sessionType === 'LONG_RUN')
+        expect(longRun).toBeDefined()
+        expect(longRun!.dayOfWeek).toBe(7)
+      })
+    })
+
+    it('quality sessions always on Wednesday (day 3)', () => {
+      // NRC: midweek quality between two recovery easy runs — never adjacent to Sunday long run
+      // Hal Higdon N2/Intermediate: Wednesday tempo day
+      const plan = generatePlanSkeleton(
+        { ...baseProfile, experienceLevel: 'REGULARLY_5K', availableDaysPerWeek: 5 },
+        raceDate20Weeks
+      )
+      const QUALITY_TYPES = ['FARTLEK', 'TEMPO_RUN', 'INTERVAL_RUN'] as const
+      const qualitySessions = plan.weeks.flatMap((w) =>
+        w.sessions.filter((s) => QUALITY_TYPES.includes(s.sessionType as any))
+      )
+
+      expect(qualitySessions.length).toBeGreaterThan(0)
+      qualitySessions.forEach((s) => {
+        expect(s.dayOfWeek).toBe(3)
+      })
+    })
+
+    it('strength sessions never placed on Saturday (day before Sunday long run)', () => {
+      // RRCA: strength not placed day before hard run or long run
+      const plan = generatePlanSkeleton(
+        { ...baseProfile, strengthTrains: true, strengthDaysPerWeek: 1 },
+        raceDate20Weeks
+      )
+      const strengthSessions = plan.weeks.flatMap((w) =>
+        w.sessions.filter((s) => s.sessionType === 'STRENGTH')
+      )
+
+      expect(strengthSessions.length).toBeGreaterThan(0)
+      strengthSessions.forEach((s) => {
+        expect(s.dayOfWeek).not.toBe(6)
+      })
+    })
+
+    it('strength sessions placed on Friday (primary) — 2 days before Sunday long run', () => {
+      // RRCA: not adjacent to long run; Friday gives 2 days of buffer before Sunday
+      const plan = generatePlanSkeleton(
+        { ...baseProfile, strengthTrains: true, strengthDaysPerWeek: 1 },
+        raceDate20Weeks
+      )
+      const trainingWeeks = plan.weeks.filter((w) => !w.isRaceWeek)
+      trainingWeeks.forEach((w) => {
+        const strengthSessions = w.sessions.filter((s) => s.sessionType === 'STRENGTH')
+        strengthSessions.forEach((s) => {
+          expect(s.dayOfWeek).toBe(5)
+        })
+      })
+    })
+
+    it('NEVER level has no quality sessions — Hal Higdon N1 is easy runs and long run only', () => {
+      const plan = generatePlanSkeleton(
+        { ...baseProfile, experienceLevel: 'NEVER', availableDaysPerWeek: 5 },
+        raceDate20Weeks
+      )
+      const QUALITY_TYPES = ['FARTLEK', 'TEMPO_RUN', 'INTERVAL_RUN'] as const
+      const qualitySessions = plan.weeks.flatMap((w) =>
+        w.sessions.filter((s) => QUALITY_TYPES.includes(s.sessionType as any))
+      )
+      expect(qualitySessions).toHaveLength(0)
     })
   })
 })
