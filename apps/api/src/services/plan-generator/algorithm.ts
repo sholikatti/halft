@@ -16,6 +16,7 @@ import {
   MIN_PLAN_WEEKS_FOR_QUALITY,
   QUALITY_PHASE_THRESHOLDS,
   QUALITY_SESSION_DURATIONS,
+  WALK_RUN_PHASE_WEEKS,
 } from './constants.js'
 import { getStrengthSessionExercises } from './exercise-library.js'
 import { determineStrengthSessions } from './strength.js'
@@ -63,28 +64,52 @@ function nextVolume(current: number): number {
   return Math.min(current * MAX_VOLUME_INCREASE_RATE, current + MAX_VOLUME_INCREASE_KM)
 }
 
+// Hal Higdon N1: Sunday long run; Monday always rest after long run
+// Hal Higdon N2/NRC: Wednesday midweek quality session (never back-to-back with long run)
+const LONG_RUN_DAY = 7  // Sunday
+const QUALITY_DAY  = 3  // Wednesday
+
 function pickQualitySessionType(
   weekNumber: number,
   totalWeeks: number,
   isRecoveryWeek: boolean,
   isTaperWeek: boolean,
   experienceLevel: ExperienceLevel,
-  availableDaysPerWeek: number
+  runDays: number,
+  isWalkRunPhase: boolean
 ): 'FARTLEK' | 'TEMPO_RUN' | 'INTERVAL_RUN' | null {
-  if (experienceLevel !== 'REGULARLY_5K') return null
-  if (availableDaysPerWeek <= 2) return null
+  // Hal Higdon Novice 1: true beginners do easy runs + long run only — no speedwork
+  // Quality sessions require recovery on both sides; NEVER level isn't ready for that stimulus
+  if (experienceLevel === 'NEVER') return null
+  // Need at least 3 run days to place quality (long run + quality + ≥1 easy)
+  if (runDays < 3) return null
+  if (isWalkRunPhase) return null
   if (isRecoveryWeek) return null
   if (totalWeeks < MIN_PLAN_WEEKS_FOR_QUALITY) return null
-  if (isTaperWeek) return 'TEMPO_RUN'
 
   const fartlekStart  = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.FARTLEK)
   const tempoStart    = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.TEMPO_RUN)
   const intervalStart = Math.ceil(totalWeeks * QUALITY_PHASE_THRESHOLDS.INTERVAL_RUN)
 
-  if (weekNumber >= intervalStart) return 'INTERVAL_RUN'
-  if (weekNumber >= tempoStart)    return 'TEMPO_RUN'
-  if (weekNumber >= fartlekStart)  return 'FARTLEK'
-  return null
+  // Quality phase progression by experience level:
+  // OCCASIONALLY → Hal Higdon N1→N2 boundary: fartlek → tempo (no intervals — not ready)
+  // REGULARLY_5K → Hal Higdon N2/Intermediate: full fartlek → tempo → interval progression
+  let currentType: 'FARTLEK' | 'TEMPO_RUN' | 'INTERVAL_RUN' | null = null
+  if (weekNumber >= fartlekStart) currentType = 'FARTLEK'
+  if (weekNumber >= tempoStart)   currentType = 'TEMPO_RUN'
+  if (weekNumber >= intervalStart && experienceLevel === 'REGULARLY_5K') currentType = 'INTERVAL_RUN'
+
+  if (currentType === null) return null
+
+  // Taper: step down one intensity level — maintain fitness without adding new stress
+  // NRC principle: "dress rehearsal" sessions use familiar paces at reduced volume
+  // Higdon N2 taper: keeps tempo but shorter; intervals are dropped
+  if (isTaperWeek) {
+    if (currentType === 'INTERVAL_RUN') return 'TEMPO_RUN'
+    return 'FARTLEK'
+  }
+
+  return currentType
 }
 
 function getQualityDuration(
@@ -160,29 +185,28 @@ function buildWeekSessions(
   const level = profile.experienceLevel
   const runDays = Math.max(2, profile.availableDaysPerWeek - strengthSessionCount)
   const isTaperWeek = weekNumber > totalWeeks - TAPER_WEEKS
-  const isWalkRunPhase = level === 'NEVER' && weekNumber <= 4
+  // RRCA beginner guidelines: walk/run intervals before continuous running for true beginners
+  const isWalkRunPhase = level === 'NEVER' && weekNumber <= WALK_RUN_PHASE_WEEKS
   const sessions: SessionSkeleton[] = []
 
   const qualityType = pickQualitySessionType(
-    weekNumber, totalWeeks, isRecoveryWeek, isTaperWeek, level, profile.availableDaysPerWeek
+    weekNumber, totalWeeks, isRecoveryWeek, isTaperWeek, level, runDays, isWalkRunPhase
   )
 
-  const runDaySlots = distributeRunDays(runDays, strengthSessionCount, profile.availableDaysPerWeek)
+  const layout = getWeekLayout(runDays, strengthSessionCount, qualityType !== null)
 
-  // Easy runs share the volume remaining after the long run
-  const easyRunDays = Math.max(1, runDays - (isTaperWeek ? 0 : 1))
+  // Easy runs share the remaining volume after the long run
+  const qualitySlotCount = qualityType !== null ? 1 : 0
+  const easyRunDays = Math.max(1, runDays - (isTaperWeek ? 0 : 1) - qualitySlotCount)
   const easyVolume = Math.max(0, distanceKm - (isTaperWeek ? 0 : longRunKm))
   const easyDist = Math.round((easyVolume / easyRunDays) * 10) / 10
 
-  let longRunAssigned = false
-  let qualityAssigned = false
   let sessionIdx = 0
-
   const msPerDay = 24 * 60 * 60 * 1000
 
   for (let day = 1; day <= 7; day++) {
-    const isRunDay = runDaySlots.run.includes(day)
-    const isStrengthDay = runDaySlots.strength.includes(day)
+    const isRunDay = layout.run.includes(day)
+    const isStrengthDay = layout.strength.includes(day)
     const sessionDate = new Date(weekStart.getTime() + (day - 1) * msPerDay)
 
     if (isStrengthDay) {
@@ -199,9 +223,8 @@ function buildWeekSessions(
       })
       sessionIdx++
     } else if (isRunDay) {
-      const isLongRunDay = !longRunAssigned && !isWalkRunPhase && day >= 5
-      if (isLongRunDay) {
-        longRunAssigned = true
+      if (day === LONG_RUN_DAY && !isWalkRunPhase) {
+        // Hal Higdon N1: long run on Sunday; the weekly capstone effort
         sessions.push({
           dayOfWeek: day,
           sessionDate,
@@ -212,8 +235,9 @@ function buildWeekSessions(
           exercises: null,
           difficultyLabel: 'MODERATE',
         })
-      } else if (qualityType && !qualityAssigned && !isWalkRunPhase) {
-        qualityAssigned = true
+      } else if (day === QUALITY_DAY && qualityType !== null && !isWalkRunPhase) {
+        // NRC: midweek quality session always sits between two recovery runs (Tue easy → Wed quality → Thu easy)
+        // Higdon N2/Intermediate: Wednesday tempo runs — never adjacent to weekend long run
         sessions.push({
           dayOfWeek: day,
           sessionDate,
@@ -301,35 +325,32 @@ function buildRaceWeekSessions(raceDate: Date, weekStart: Date): SessionSkeleton
   return sessions
 }
 
-function distributeRunDays(
+function getWeekLayout(
   runDays: number,
   strengthDays: number,
-  totalAvailable: number
+  hasQuality: boolean
 ): { run: number[]; strength: number[] } {
-  // Simple distribution: strength on Mon/Wed, long run on Sat, easy runs fill remaining
-  const allDays = Array.from({ length: totalAvailable }, (_, i) => i + 1)
-  const strengthSlots = strengthDays > 0 ? [1, 3].slice(0, strengthDays) : []
-  const runSlots: number[] = []
-  let longRunPlaced = false
+  // Strength placement follows RRCA principle: not the day before a hard run (quality) or long run
+  //   Primary  → Fri (5): 2 days before Sunday long run; clear of Wednesday quality
+  //   Secondary → Mon (1): recovery-intensity day post-long-run (Higdon N2: cross-train on Monday)
+  //   Never Sat (6): immediately before Sunday long run — RRCA violation
+  //   Never Tue (2): day before Wednesday quality when quality is scheduled — RRCA violation
+  const strengthSlots: number[] = []
+  if (strengthDays >= 1) strengthSlots.push(5)  // Fri
+  if (strengthDays >= 2) strengthSlots.push(1)  // Mon
 
-  for (const day of [6, 7, 5, 4, 2]) {
-    if (runSlots.length >= runDays) break
-    if (!strengthSlots.includes(day)) {
-      if (!longRunPlaced && day >= 5) {
-        runSlots.push(day)
-        longRunPlaced = true
-      } else if (longRunPlaced || runSlots.length < runDays - 1) {
-        runSlots.push(day)
-      }
-    }
-  }
+  // Long run always anchors to Sunday (LONG_RUN_DAY)
+  // Quality on Wednesday (QUALITY_DAY) when ≥3 run days available (NRC: Speed day midweek)
+  const runSlots: number[] = [LONG_RUN_DAY]
+  if (hasQuality && runDays >= 3) runSlots.push(QUALITY_DAY)
 
-  // Fill remaining run slots if needed
-  for (const day of allDays) {
+  // Easy run slots in preference order: Tue, Thu, Sat, Mon
+  // Tue/Thu/Sat are the classic interstitial days flanking hard sessions
+  // Mon only if not occupied by strength (recovery-day easy run)
+  const easyPreference = [2, 4, 6, 1].filter(d => !strengthSlots.includes(d) && d !== LONG_RUN_DAY)
+  for (const day of easyPreference) {
     if (runSlots.length >= runDays) break
-    if (!strengthSlots.includes(day) && !runSlots.includes(day)) {
-      runSlots.push(day)
-    }
+    runSlots.push(day)
   }
 
   return { run: runSlots.sort((a, b) => a - b), strength: strengthSlots }
@@ -344,7 +365,7 @@ export function generatePlanSkeleton(
 
   const msPerWeek = 7 * 24 * 60 * 60 * 1000
   const weeksUntilRace = Math.ceil((raceDate.getTime() - startDate.getTime()) / msPerWeek)
-  const totalWeeks = Math.max(MIN_WEEKS, Math.min(weeksUntilRace, IDEAL_WEEKS[profile.experienceLevel]))
+  const totalWeeks = Math.max(MIN_WEEKS, weeksUntilRace)
 
   const [startVolMin, startVolMax] = STARTING_VOLUME_KM[profile.experienceLevel]
   let currentVolume = (startVolMin + startVolMax) / 2
