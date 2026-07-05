@@ -7,14 +7,16 @@ datasource db {
 }
 
 model User {
-  id              String          @id @default(uuid())
-  email           String          @unique
-  passwordHash    String
-  createdAt       DateTime        @default(now())
-  profile         UserProfile?
-  onboardingState OnboardingState?
-  plans           TrainingPlan[]
-  loggedRuns      LoggedRun[]
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  passwordHash        String
+  firstName           String?
+  createdAt           DateTime             @default(now())
+  profile             UserProfile?
+  onboardingState     OnboardingState?
+  plans               TrainingPlan[]
+  loggedRuns          LoggedRun[]
+  adaptiveAdjustments AdaptiveAdjustment[]
 }
 
 model UserProfile {
@@ -40,16 +42,17 @@ model OnboardingState {
 }
 
 model TrainingPlan {
-  id              String       @id @default(uuid())
-  userId          String
-  user            User         @relation(fields: [userId], references: [id])
-  status          PlanStatus   @default(GENERATING)
-  startDate       DateTime
-  raceDate        DateTime
-  totalWeeks      Int
-  experienceLevel ExperienceLevel
-  createdAt       DateTime     @default(now())
-  weeks           TrainingWeek[]
+  id                  String               @id @default(uuid())
+  userId              String
+  user                User                 @relation(fields: [userId], references: [id])
+  status              PlanStatus           @default(GENERATING)
+  startDate           DateTime
+  raceDate            DateTime
+  totalWeeks          Int
+  experienceLevel     ExperienceLevel
+  createdAt           DateTime             @default(now())
+  weeks               TrainingWeek[]
+  adaptiveAdjustments AdaptiveAdjustment[]
 
   @@index([userId, status])
 }
@@ -85,6 +88,7 @@ model Session {
   difficultyLabel       DifficultyLabel?
   descriptionStatus     DescriptionStatus @default(PENDING)
   completionStatus      CompletionStatus  @default(INCOMPLETE)
+  skipReason            SkipReason?
   loggedRunId           String?
   loggedRun             LoggedRun?        @relation(fields: [loggedRunId], references: [id], onDelete: SetNull)
   createdAt             DateTime          @default(now())
@@ -151,4 +155,32 @@ enum CompletionStatus {
   COMPLETE_MANUAL
   COMPLETE_AUTO
   SKIPPED
+}
+
+enum SkipReason {
+  BUSY
+  FATIGUED
+  MINOR_PAIN
+  NOT_MOTIVATED
+}
+
+enum AdjustmentTriggerType {
+  EFFORT_DIVERGENCE
+  PAIN_SIGNAL
+}
+
+model AdaptiveAdjustment {
+  id            String                @id @default(uuid())
+  userId        String
+  user          User                  @relation(fields: [userId], references: [id])
+  planId        String
+  plan          TrainingPlan          @relation(fields: [planId], references: [id])
+  triggerType   AdjustmentTriggerType
+  signalSummary Json
+  changeSummary Json
+  explanation   String
+  createdAt     DateTime              @default(now())
+
+  @@index([planId, triggerType, createdAt])
+  @@index([userId, createdAt])
 }

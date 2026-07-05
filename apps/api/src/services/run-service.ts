@@ -1,4 +1,5 @@
 import prisma from '../db/client.js'
+import { checkEffortDivergence } from './adaptive/adaptive-adjustment-service.js'
 
 export const RUNNING_SESSION_TYPES = [
   'WALK_RUN', 'EASY_RUN', 'LONG_RUN',
@@ -84,9 +85,33 @@ export async function logRun(
     }
   }
 
+  // Effort-divergence check (US1): only when effortLabel was provided and the
+  // run got linked to a session via auto-mark, restricted to EASY_RUN/LONG_RUN
+  // (research.md Decision 2, plan.md Design Decision 1).
+  let triggeredAdjustment = null
+  if (run.effortLabel && matchingSession && (matchingSession.sessionType === 'EASY_RUN' || matchingSession.sessionType === 'LONG_RUN')) {
+    const planId = matchingSession.week.planId
+    const beforeLatest = await prisma.adaptiveAdjustment.findFirst({
+      where: { planId, triggerType: 'EFFORT_DIVERGENCE' },
+      orderBy: { createdAt: 'desc' },
+    })
+    await checkEffortDivergence(userId, planId)
+    const afterLatest = await prisma.adaptiveAdjustment.findFirst({
+      where: { planId, triggerType: 'EFFORT_DIVERGENCE' },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (afterLatest && afterLatest.id !== beforeLatest?.id) {
+      triggeredAdjustment = {
+        adjustment_id: afterLatest.id,
+        trigger_type: afterLatest.triggerType,
+        explanation: afterLatest.explanation,
+      }
+    }
+  }
+
   const km = Number(run.distanceKm)
   const { pacePerKm, pacePerMile } = formatPace(km, run.durationMinutes)
-  return {
+  const response: Record<string, unknown> = {
     run_id: run.id,
     date: run.date.toISOString().split('T')[0],
     distance_km: km,
@@ -98,6 +123,10 @@ export async function logRun(
     notes: run.notes ?? null,
     auto_marked_session: autoMarkedSession,
   }
+  if (triggeredAdjustment) {
+    response.triggered_adjustment = triggeredAdjustment
+  }
+  return response
 }
 
 export async function listRuns(userId: string) {

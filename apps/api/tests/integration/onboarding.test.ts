@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { FastifyInstance } from 'fastify'
-import { buildTestApp, createTestJwt, resetDatabase, createTestUser } from './setup.js'
+import { buildTestApp, createTestJwt, resetDatabase, createTestUser, completeFullOnboarding, completeAllSteps } from './setup.js'
 
 let app: FastifyInstance
 let token: string
@@ -246,49 +246,3 @@ describe('POST /api/v1/onboarding/complete', () => {
   })
 })
 
-// ─── Helpers ──────────────────────────────────────────────────────────────
-
-async function completeAllSteps(
-  app: FastifyInstance,
-  token: string,
-  experienceLevel: 'NEVER' | 'OCCASIONALLY' | 'REGULARLY_5K',
-  strengthTrains: boolean,
-  strengthDaysPerWeek: number | null,
-  raceDate: string
-) {
-  await request(app.server).post('/api/v1/onboarding/start').set('Authorization', `Bearer ${token}`)
-
-  await request(app.server).patch('/api/v1/onboarding/progress')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ step: 1, answer: { experience_level: experienceLevel } })
-
-  await request(app.server).patch('/api/v1/onboarding/progress')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ step: 2, answer: { available_days_per_week: 4 } })
-
-  await request(app.server).patch('/api/v1/onboarding/progress')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ step: 3, answer: { strength_trains: strengthTrains } })
-
-  if (strengthTrains && strengthDaysPerWeek != null) {
-    await request(app.server).patch('/api/v1/onboarding/progress')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ step: 4, answer: { strength_days_per_week: strengthDaysPerWeek } })
-  }
-
-  await request(app.server).patch('/api/v1/onboarding/progress')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ step: 5, answer: { goal_race_date: raceDate } })
-}
-
-export async function completeFullOnboarding(
-  app: FastifyInstance,
-  token: string,
-  raceDate = '2027-01-01'
-) {
-  await completeAllSteps(app, token, 'NEVER', false, null, raceDate)
-  return request(app.server)
-    .post('/api/v1/onboarding/complete')
-    .set('Authorization', `Bearer ${token}`)
-    .expect(202)
-}

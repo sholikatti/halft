@@ -5,7 +5,7 @@ const redisConnection = {
   port: parseInt(process.env.REDIS_PORT ?? '6379'),
 }
 
-const SESSION_DESCRIPTION_QUEUE = 'session-descriptions'
+const SESSION_DESCRIPTION_QUEUE = process.env.SESSION_DESCRIPTION_QUEUE ?? 'session-descriptions'
 
 const defaultQueueOptions: QueueOptions = {
   connection: redisConnection,

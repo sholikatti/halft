@@ -1,6 +1,9 @@
 import React, { useEffect, useCallback, useState } from 'react'
 import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, StyleSheet, Alert, Platform } from 'react-native'
-import { ChevronRight, Info, Flag, CalendarDays, Check, X } from 'lucide-react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ChevronRight, Info, Flag, CalendarDays } from 'lucide-react-native'
+import CalendarPicker from '../../components/CalendarPicker'
+import AdjustmentBanner from '../../components/AdjustmentBanner'
 import { usePlanStore, TrainingWeek } from '../../store/plan-store'
 import { api } from '../../services/api-client'
 import { colors, spacing, radius, typography, shadows } from '../../theme'
@@ -24,12 +27,14 @@ function minRaceDate() {
 
 interface Props {
   onSelectWeek: (weekId: string) => void
+  onViewHistory: () => void
 }
 
 const POLL_INTERVAL_MS = 3000
 
-export default function PlanOverviewScreen({ onSelectWeek }: Props) {
+export default function PlanOverviewScreen({ onSelectWeek, onViewHistory }: Props) {
   const { plan, isLoading, error, setPlan, clearPlan, setLoading, setError } = usePlanStore()
+  const insets = useSafeAreaInsets()
   const [editingDate, setEditingDate] = useState(false)
   const [pendingDate, setPendingDate] = useState('')
   const [updating, setUpdating] = useState(false)
@@ -45,6 +50,12 @@ export default function PlanOverviewScreen({ onSelectWeek }: Props) {
         raceDate: data.race_date,
         qualitySessionsExcluded: data.quality_sessions_excluded ?? false,
         qualityExclusionReason: data.quality_exclusion_reason ?? null,
+        latestAdjustment: data.latest_adjustment ? {
+          adjustmentId: data.latest_adjustment.adjustment_id,
+          triggerType: data.latest_adjustment.trigger_type,
+          explanation: data.latest_adjustment.explanation,
+          createdAt: data.latest_adjustment.created_at,
+        } : null,
         weeks: data.weeks.map((w: any) => ({
           weekId: w.week_id,
           weekNumber: w.week_number,
@@ -69,6 +80,7 @@ export default function PlanOverviewScreen({ onSelectWeek }: Props) {
             descriptionStatus: s.description_status,
             completionStatus: s.completion_status,
             linkedRunId: s.linked_run_id,
+            skipReason: s.skip_reason ?? null,
           })),
         })),
       })
@@ -98,11 +110,13 @@ export default function PlanOverviewScreen({ onSelectWeek }: Props) {
     setPendingDate('')
   }
 
-  async function confirmDateChange() {
-    if (!pendingDate || pendingDate === plan?.raceDate) {
+  async function confirmDateChange(newDate?: string) {
+    const dateToUse = newDate ?? pendingDate
+    if (!dateToUse || dateToUse === plan?.raceDate) {
       cancelDateEdit()
       return
     }
+    setPendingDate(dateToUse)
 
     // Alert.alert maps to window.confirm on web with unreliable button ordering;
     // use window.confirm directly on web for a reliable OK/Cancel prompt.
@@ -130,7 +144,7 @@ export default function PlanOverviewScreen({ onSelectWeek }: Props) {
     setUpdating(true)
     clearPlan()
     try {
-      const data = await api.patch<any>('/plans/current/race-date', { race_date: pendingDate })
+      const data = await api.patch<any>('/plans/current/race-date', { race_date: dateToUse })
       setPlan({
         planId: data.plan_id,
         status: data.status,
@@ -139,6 +153,12 @@ export default function PlanOverviewScreen({ onSelectWeek }: Props) {
         raceDate: data.race_date,
         qualitySessionsExcluded: data.quality_sessions_excluded ?? false,
         qualityExclusionReason: data.quality_exclusion_reason ?? null,
+        latestAdjustment: data.latest_adjustment ? {
+          adjustmentId: data.latest_adjustment.adjustment_id,
+          triggerType: data.latest_adjustment.trigger_type,
+          explanation: data.latest_adjustment.explanation,
+          createdAt: data.latest_adjustment.created_at,
+        } : null,
         weeks: data.weeks.map((w: any) => ({
           weekId: w.week_id,
           weekNumber: w.week_number,
@@ -163,6 +183,7 @@ export default function PlanOverviewScreen({ onSelectWeek }: Props) {
             descriptionStatus: s.description_status,
             completionStatus: s.completion_status,
             linkedRunId: s.linked_run_id,
+            skipReason: s.skip_reason ?? null,
           })),
         })),
       })
@@ -196,49 +217,25 @@ export default function PlanOverviewScreen({ onSelectWeek }: Props) {
   const totalWeeks = computeWeeks(plan.startDate, plan.raceDate)
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.title}>Your Training Plan</Text>
         <View style={styles.metaRow}>
           <Text style={styles.weeksText}>{totalWeeks} weeks</Text>
 
-          {editingDate ? (
-            <View style={styles.dateEditor}>
-              <CalendarDays size={13} color={colors.accent} strokeWidth={2} />
-              {Platform.OS === 'web' ? (
-                // @ts-ignore
-                <input
-                  type="date"
-                  value={pendingDate}
-                  min={minRaceDate()}
-                  onChange={(e: any) => setPendingDate(e.target.value)}
-                  style={{
-                    border: 'none',
-                    outline: 'none',
-                    background: 'transparent',
-                    fontSize: 13,
-                    fontFamily: 'Nunito_700Bold',
-                    color: colors.accent,
-                    cursor: 'pointer',
-                  }}
-                />
-              ) : (
-                <Text style={styles.dateEditorText}>{pendingDate}</Text>
-              )}
-              <TouchableOpacity onPress={confirmDateChange} style={styles.dateIconBtn}>
-                <Check size={14} color={colors.accent} strokeWidth={2.5} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={cancelDateEdit} style={styles.dateIconBtn}>
-                <X size={14} color={colors.textMuted} strokeWidth={2.5} />
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <TouchableOpacity style={styles.racePill} onPress={openDateEditor}>
-              <Flag size={11} color={colors.surface} strokeWidth={2.5} />
-              <Text style={styles.racePillText}>Race {plan.raceDate}</Text>
-              <CalendarDays size={11} color={colors.surface} strokeWidth={2} style={{ opacity: 0.75 }} />
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity style={styles.racePill} onPress={openDateEditor}>
+            <Flag size={11} color={colors.surface} strokeWidth={2.5} />
+            <Text style={styles.racePillText}>Race {plan.raceDate}</Text>
+            <CalendarDays size={11} color={colors.surface} strokeWidth={2} style={{ opacity: 0.75 }} />
+          </TouchableOpacity>
+
+          <CalendarPicker
+            visible={editingDate}
+            value={plan.raceDate}
+            minDate={minRaceDate()}
+            onConfirm={(date) => confirmDateChange(date)}
+            onClose={cancelDateEdit}
+          />
         </View>
 
         {isGenerating && (
@@ -253,6 +250,7 @@ export default function PlanOverviewScreen({ onSelectWeek }: Props) {
             <Text style={[styles.noticeText, styles.noticeTextBlock]}>{plan.qualityExclusionReason}</Text>
           </View>
         )}
+        <AdjustmentBanner adjustment={plan.latestAdjustment} onPress={onViewHistory} />
       </View>
 
       <FlatList
@@ -305,7 +303,7 @@ const styles = StyleSheet.create({
   updatingText: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   header: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xxl,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.lg,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
@@ -331,19 +329,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   racePillText: { color: colors.surface, fontSize: 12, fontWeight: '700', fontFamily: 'Nunito_700Bold' },
-  dateEditor: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.accentLight,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: colors.accent,
-  },
-  dateEditorText: { fontSize: 13, color: colors.accent, fontFamily: 'Nunito_700Bold' },
-  dateIconBtn: { padding: 2 },
   noticeBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

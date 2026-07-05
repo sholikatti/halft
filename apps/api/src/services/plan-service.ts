@@ -3,8 +3,14 @@ import { Queue } from 'bullmq'
 import { SESSION_DESCRIPTION_QUEUE, defaultQueueOptions } from './queue/queue-config.js'
 import { generatePlanSkeleton, type UserProfileInput } from './plan-generator/algorithm.js'
 import type { DescriptionJobData } from './queue/description-worker.js'
+import { checkPainSignal } from './adaptive/adaptive-adjustment-service.js'
 
 const descriptionQueue = new Queue<DescriptionJobData>(SESSION_DESCRIPTION_QUEUE, defaultQueueOptions)
+
+export async function hasActivePlan(userId: string): Promise<boolean> {
+  const plan = await prisma.trainingPlan.findFirst({ where: { userId, status: { in: ['GENERATING', 'ACTIVE'] } } })
+  return plan !== null
+}
 
 export async function createPlan(userId: string, answers: Record<string, unknown>) {
   const existing = await prisma.trainingPlan.findFirst({
@@ -117,7 +123,7 @@ export async function createPlan(userId: string, answers: Record<string, unknown
     }
   }
 
-  return formatPlanResponse(plan, profile.availableDaysPerWeek)
+  return await formatPlanResponse(plan, profile.availableDaysPerWeek)
 }
 
 export async function getCurrentPlan(userId: string) {
@@ -142,7 +148,7 @@ export async function getCurrentPlan(userId: string) {
     }
   }
 
-  return formatPlanResponse(plan, (plan as any).user?.profile?.availableDaysPerWeek)
+  return await formatPlanResponse(plan, (plan as any).user?.profile?.availableDaysPerWeek)
 }
 
 export async function getWeek(userId: string, planId: string, weekId: string) {
@@ -181,6 +187,7 @@ function formatSessionResponse(session: any, weekNumber: number) {
     difficulty_label: session.difficultyLabel,
     description_status: session.descriptionStatus,
     completion_status: session.completionStatus,
+    skip_reason: session.skipReason ?? null,
     linked_run_id: session.loggedRunId ?? null,
   }
 }
@@ -243,10 +250,26 @@ export async function updateRaceDate(userId: string, newRaceDateStr: string) {
   })
 }
 
-export async function updateSessionCompletion(userId: string, sessionId: string, status: string) {
+const ALLOWED_SKIP_REASONS = ['BUSY', 'FATIGUED', 'MINOR_PAIN', 'NOT_MOTIVATED']
+
+export async function updateSessionCompletion(
+  userId: string,
+  sessionId: string,
+  status: string,
+  skipReason?: string | null
+) {
   const allowed = ['COMPLETE_MANUAL', 'SKIPPED', 'INCOMPLETE']
   if (!allowed.includes(status)) {
     throw Object.assign(new Error('Invalid status'), { statusCode: 400, code: 'INVALID_STATUS' })
+  }
+
+  if (skipReason != null) {
+    if (status !== 'SKIPPED') {
+      throw Object.assign(new Error('skip_reason is only accepted when status is SKIPPED'), { statusCode: 400, code: 'INVALID_SKIP_REASON' })
+    }
+    if (!ALLOWED_SKIP_REASONS.includes(skipReason)) {
+      throw Object.assign(new Error('Invalid skip_reason'), { statusCode: 400, code: 'INVALID_SKIP_REASON' })
+    }
   }
 
   const session = await prisma.session.findUnique({
@@ -260,15 +283,76 @@ export async function updateSessionCompletion(userId: string, sessionId: string,
     throw Object.assign(new Error('Session auto-completed by run'), { statusCode: 409, code: 'SESSION_AUTO_COMPLETED' })
   }
 
-  await prisma.session.update({ where: { id: sessionId }, data: { completionStatus: status as any } })
-  return { session_id: sessionId, completion_status: status, session_type: session.sessionType }
+  const resolvedSkipReason = status === 'SKIPPED' ? (skipReason ?? null) : null
+
+  await prisma.session.update({
+    where: { id: sessionId },
+    data: { completionStatus: status as any, skipReason: resolvedSkipReason as any },
+  })
+
+  const result: Record<string, unknown> = {
+    session_id: sessionId,
+    completion_status: status,
+    session_type: session.sessionType,
+    skip_reason: resolvedSkipReason,
+  }
+
+  // Pain-signal check (US3, FR-008): only when skipped for MINOR_PAIN.
+  if (status === 'SKIPPED' && resolvedSkipReason === 'MINOR_PAIN') {
+    const planId = session.week.plan.id
+    const beforeLatest = await prisma.adaptiveAdjustment.findFirst({
+      where: { planId, triggerType: 'PAIN_SIGNAL' },
+      orderBy: { createdAt: 'desc' },
+    })
+    await checkPainSignal(userId, planId)
+    const afterLatest = await prisma.adaptiveAdjustment.findFirst({
+      where: { planId, triggerType: 'PAIN_SIGNAL' },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (afterLatest && afterLatest.id !== beforeLatest?.id) {
+      result.triggered_adjustment = {
+        adjustment_id: afterLatest.id,
+        trigger_type: afterLatest.triggerType,
+        explanation: afterLatest.explanation,
+      }
+    }
+  }
+
+  return result
+}
+
+export async function getAdjustmentHistory(userId: string, planId: string) {
+  const plan = await prisma.trainingPlan.findFirst({
+    where: { id: planId, userId, status: { in: ['GENERATING', 'ACTIVE'] } },
+  })
+  if (!plan) throw Object.assign(new Error('No active plan'), { statusCode: 404, code: 'NO_ACTIVE_PLAN' })
+
+  const adjustments = await prisma.adaptiveAdjustment.findMany({
+    where: { planId },
+    orderBy: { createdAt: 'desc' },
+  })
+
+  return {
+    adjustments: adjustments.map((a: { id: string; triggerType: string; explanation: string; createdAt: Date }) => ({
+      adjustment_id: a.id,
+      trigger_type: a.triggerType,
+      explanation: a.explanation,
+      created_at: a.createdAt.toISOString(),
+    })),
+  }
 }
 
 const QUALITY_EXCLUSION_REASON =
   "Quality workouts like tempo runs and fartlek sessions aren't included in your plan because training 2 days a week doesn't leave enough recovery time between hard efforts. Adding them would increase your injury risk. Focus on building your aerobic base — you're making great progress."
 
-function formatPlanResponse(plan: any, availableDaysPerWeek?: number) {
+async function formatPlanResponse(plan: any, availableDaysPerWeek?: number) {
   const qualityExcluded = plan.experienceLevel === 'REGULARLY_5K' && availableDaysPerWeek === 2
+
+  const latestAdjustment = await prisma.adaptiveAdjustment.findFirst({
+    where: { planId: plan.id },
+    orderBy: { createdAt: 'desc' },
+  })
+
   return {
     plan_id: plan.id,
     status: plan.status,
@@ -277,6 +361,14 @@ function formatPlanResponse(plan: any, availableDaysPerWeek?: number) {
     race_date: plan.raceDate.toISOString().split('T')[0],
     quality_sessions_excluded: qualityExcluded,
     quality_exclusion_reason: qualityExcluded ? QUALITY_EXCLUSION_REASON : null,
+    latest_adjustment: latestAdjustment
+      ? {
+          adjustment_id: latestAdjustment.id,
+          trigger_type: latestAdjustment.triggerType,
+          explanation: latestAdjustment.explanation,
+          created_at: latestAdjustment.createdAt.toISOString(),
+        }
+      : null,
     weeks: plan.weeks.map((w: any) => formatWeekResponse(w, plan.raceDate)),
   }
 }

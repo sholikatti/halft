@@ -6,8 +6,7 @@ import errorHandlerPlugin from '../../src/plugins/error-handler.js'
 import onboardingRoutes from '../../src/routes/onboarding/index.js'
 import planRoutes from '../../src/routes/plans/index.js'
 import runsRoutes from '../../src/routes/runs/index.js'
-import { createTestJwt, resetDatabase, createTestUser, prisma } from './setup.js'
-import { completeFullOnboarding } from './onboarding.test.js'
+import { createTestJwt, resetDatabase, createTestUser, prisma, completeFullOnboarding } from './setup.js'
 
 async function buildTestApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false })

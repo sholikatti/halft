@@ -3,6 +3,7 @@ import Fastify from 'fastify'
 import cors from '@fastify/cors'
 import authPlugin from './plugins/auth.js'
 import errorHandlerPlugin from './plugins/error-handler.js'
+import authRoutes from './routes/auth/index.js'
 import onboardingRoutes from './routes/onboarding/index.js'
 import planRoutes from './routes/plans/index.js'
 import runsRoutes from './routes/runs/index.js'
@@ -21,6 +22,7 @@ export async function buildApp() {
   await app.register(cors, { origin: true, methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'] })
   await app.register(authPlugin)
   await app.register(errorHandlerPlugin)
+  await app.register(authRoutes, { prefix: '/api/v1' })
   await app.register(onboardingRoutes, { prefix: '/api/v1' })
   await app.register(planRoutes, { prefix: '/api/v1' })
   await app.register(runsRoutes, { prefix: '/api/v1' })

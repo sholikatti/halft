@@ -1,12 +1,27 @@
 import React, { useState } from 'react'
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Alert } from 'react-native'
-import { ChevronLeft, CheckCircle2, SkipForward, RotateCcw } from 'lucide-react-native'
-import { usePlanStore } from '../../store/plan-store'
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Alert, Modal, Pressable } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ChevronLeft, CheckCircle2, SkipForward, RotateCcw, X } from 'lucide-react-native'
+import { usePlanStore, SkipReason } from '../../store/plan-store'
 import { api } from '../../services/api-client'
 import { colors, spacing, radius, typography, shadows } from '../../theme'
 
 function kmAndMiles(km: number) {
   return `${km} km (${(km * 0.621371).toFixed(1)} mi)`
+}
+
+const SKIP_REASON_OPTIONS: { value: SkipReason; label: string }[] = [
+  { value: 'BUSY', label: 'Busy' },
+  { value: 'FATIGUED', label: 'Tired' },
+  { value: 'MINOR_PAIN', label: 'Minor ache or pain' },
+  { value: 'NOT_MOTIVATED', label: 'Not feeling it' },
+]
+
+const SKIP_REASON_LABELS: Record<SkipReason, string> = {
+  BUSY: 'Busy',
+  FATIGUED: 'Tired',
+  MINOR_PAIN: 'Minor ache or pain',
+  NOT_MOTIVATED: 'Not feeling it',
 }
 
 interface Props {
@@ -16,8 +31,10 @@ interface Props {
 
 export default function SessionDetailScreen({ sessionId, onBack }: Props) {
   const { plan, updateSession } = usePlanStore()
+  const insets = useSafeAreaInsets()
   const session = plan?.weeks.flatMap((w) => w.sessions).find((s) => s.sessionId === sessionId)
   const [working, setWorking] = useState(false)
+  const [showSkipPicker, setShowSkipPicker] = useState(false)
 
   if (!session) return null
 
@@ -27,11 +44,30 @@ export default function SessionDetailScreen({ sessionId, onBack }: Props) {
   const isManualComplete = session.completionStatus === 'COMPLETE_MANUAL'
   const isSkipped = session.completionStatus === 'SKIPPED'
 
-  async function handleCompletion(status: 'COMPLETE_MANUAL' | 'SKIPPED' | 'INCOMPLETE') {
+  async function handleCompletion(status: 'COMPLETE_MANUAL' | 'INCOMPLETE') {
     setWorking(true)
     try {
       await api.patch(`/sessions/${sessionId}/completion`, { status })
-      updateSession(sessionId, { completionStatus: status })
+      updateSession(sessionId, { completionStatus: status, skipReason: null })
+    } catch (e: any) {
+      Alert.alert('Error', e.message ?? 'Could not update session.')
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  async function handleSkip(reason: SkipReason | null) {
+    setShowSkipPicker(false)
+    setWorking(true)
+    try {
+      const body: { status: 'SKIPPED'; skip_reason?: SkipReason } = { status: 'SKIPPED' }
+      if (reason) body.skip_reason = reason
+      const data = await api.patch<any>(`/sessions/${sessionId}/completion`, body)
+      updateSession(sessionId, { completionStatus: 'SKIPPED', skipReason: reason })
+
+      if (data?.triggered_adjustment?.explanation) {
+        Alert.alert('Your plan just adjusted', data.triggered_adjustment.explanation)
+      }
     } catch (e: any) {
       Alert.alert('Error', e.message ?? 'Could not update session.')
     } finally {
@@ -40,7 +76,8 @@ export default function SessionDetailScreen({ sessionId, onBack }: Props) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.md }]}>
       <TouchableOpacity style={styles.backRow} onPress={onBack}>
         <ChevronLeft size={18} color={colors.accent} strokeWidth={2} />
         <Text style={styles.back}>Week</Text>
@@ -88,7 +125,7 @@ export default function SessionDetailScreen({ sessionId, onBack }: Props) {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.skipButton, working && styles.buttonDisabled]}
-            onPress={() => handleCompletion('SKIPPED')}
+            onPress={() => setShowSkipPicker(true)}
             disabled={working}
           >
             <SkipForward size={16} color={colors.textSecondary} strokeWidth={1.8} />
@@ -123,7 +160,9 @@ export default function SessionDetailScreen({ sessionId, onBack }: Props) {
       {isSkipped && (
         <View style={styles.skippedBanner}>
           <SkipForward size={16} color={colors.textMuted} strokeWidth={1.8} />
-          <Text style={styles.skippedText}>Skipped</Text>
+          <Text style={styles.skippedText}>
+            Skipped{session.skipReason ? ` · ${SKIP_REASON_LABELS[session.skipReason]}` : ''}
+          </Text>
           <TouchableOpacity style={styles.undoBtn} onPress={() => handleCompletion('INCOMPLETE')} disabled={working}>
             <RotateCcw size={14} color={colors.accent} strokeWidth={2} />
             <Text style={styles.undoText}>Undo</Text>
@@ -166,6 +205,40 @@ export default function SessionDetailScreen({ sessionId, onBack }: Props) {
         </View>
       )}
     </ScrollView>
+
+    <Modal visible={showSkipPicker} transparent animationType="fade" onRequestClose={() => setShowSkipPicker(false)}>
+      <Pressable style={styles.skipBackdrop} onPress={() => setShowSkipPicker(false)}>
+        <Pressable style={styles.skipCard} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.skipCardHeader}>
+            <Text style={styles.skipCardTitle}>Why are you skipping?</Text>
+            <TouchableOpacity onPress={() => setShowSkipPicker(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <X size={20} color={colors.textMuted} strokeWidth={2} />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.skipCardSubtitle}>Totally optional — this just helps your coach respond well.</Text>
+
+          {SKIP_REASON_OPTIONS.map((option) => (
+            <TouchableOpacity
+              key={option.value}
+              style={styles.skipOption}
+              onPress={() => handleSkip(option.value)}
+              disabled={working}
+            >
+              <Text style={styles.skipOptionText}>{option.label}</Text>
+            </TouchableOpacity>
+          ))}
+
+          <TouchableOpacity
+            style={styles.skipWithoutReasonBtn}
+            onPress={() => handleSkip(null)}
+            disabled={working}
+          >
+            <Text style={styles.skipWithoutReasonText}>Skip without saying</Text>
+          </TouchableOpacity>
+        </Pressable>
+      </Pressable>
+    </Modal>
+    </>
   )
 }
 
@@ -282,4 +355,34 @@ const styles = StyleSheet.create({
   exerciseName: { ...typography.bodyStrong },
   exerciseSets: { fontSize: 14, color: colors.accent, marginTop: 2, fontFamily: 'Nunito_600SemiBold' },
   exerciseNotes: { ...typography.caption, marginTop: spacing.xs, fontStyle: 'italic' },
+  skipBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+  },
+  skipCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    width: '100%',
+    maxWidth: 360,
+    ...shadows.card,
+  },
+  skipCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xs },
+  skipCardTitle: { ...typography.h3, fontSize: 18 },
+  skipCardSubtitle: { ...typography.caption, marginBottom: spacing.md },
+  skipOption: {
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  skipOptionText: { ...typography.bodyStrong, fontWeight: '500' },
+  skipWithoutReasonBtn: {
+    marginTop: spacing.md,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+  },
+  skipWithoutReasonText: { fontSize: 14, color: colors.textMuted, fontFamily: 'Nunito_600SemiBold' },
 })

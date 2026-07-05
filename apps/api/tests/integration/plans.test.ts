@@ -1,7 +1,6 @@
 import request from 'supertest'
 import { FastifyInstance } from 'fastify'
-import { buildTestApp, createTestJwt, resetDatabase, createTestUser } from './setup.js'
-import { completeFullOnboarding } from './onboarding.test.js'
+import { buildTestApp, createTestJwt, resetDatabase, createTestUser, completeFullOnboarding } from './setup.js'
 
 let app: FastifyInstance
 let token: string

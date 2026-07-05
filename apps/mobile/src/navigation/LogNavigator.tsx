@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react'
-import { View, ActivityIndicator } from 'react-native'
+import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native'
 import RunLogScreen from '../screens/log/RunLogScreen'
 import LogRunScreen from '../screens/log/LogRunScreen'
+import ProgressScreen from '../screens/log/ProgressScreen'
 import { useRunStore, LoggedRun } from '../store/run-store'
 import { api } from '../services/api-client'
+import { colors, spacing, radius, typography } from '../theme'
 
-type LogScreen = 'list' | 'log'
+type LogScreen = 'list' | 'log' | 'progress'
 
 export default function LogNavigator() {
   const [screen, setScreen] = useState<LogScreen>('list')
@@ -52,5 +54,84 @@ export default function LogNavigator() {
     )
   }
 
-  return <RunLogScreen onLogRun={() => setScreen('log')} />
+  return (
+    <View style={styles.container}>
+      <SegmentedToggle
+        active={screen === 'progress' ? 'progress' : 'list'}
+        onChange={(tab) => setScreen(tab)}
+      />
+      {screen === 'progress' ? (
+        <ProgressScreen />
+      ) : (
+        <RunLogScreen onLogRun={() => setScreen('log')} />
+      )}
+    </View>
+  )
 }
+
+function SegmentedToggle({
+  active,
+  onChange,
+}: {
+  active: 'list' | 'progress'
+  onChange: (tab: 'list' | 'progress') => void
+}) {
+  return (
+    <View style={styles.toggle}>
+      <TouchableOpacity
+        style={[styles.toggleBtn, active === 'list' && styles.toggleBtnActive]}
+        onPress={() => onChange('list')}
+        activeOpacity={0.7}
+      >
+        <Text style={[styles.toggleLabel, active === 'list' && styles.toggleLabelActive]}>
+          History
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.toggleBtn, active === 'progress' && styles.toggleBtnActive]}
+        onPress={() => onChange('progress')}
+        activeOpacity={0.7}
+      >
+        <Text style={[styles.toggleLabel, active === 'progress' && styles.toggleLabelActive]}>
+          Progress
+        </Text>
+      </TouchableOpacity>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  toggle: {
+    flexDirection: 'row',
+    marginHorizontal: spacing.md,
+    marginTop: spacing.lg,
+    marginBottom: spacing.sm,
+    backgroundColor: colors.borderLight,
+    borderRadius: radius.md,
+    padding: 3,
+  },
+  toggleBtn: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+  },
+  toggleBtnActive: {
+    backgroundColor: colors.surface,
+    shadowColor: '#2C2C2A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  toggleLabel: {
+    ...typography.caption,
+    fontWeight: '600' as const,
+    color: colors.textMuted,
+    fontFamily: 'Nunito_600SemiBold',
+  },
+  toggleLabelActive: {
+    color: colors.text,
+  },
+})

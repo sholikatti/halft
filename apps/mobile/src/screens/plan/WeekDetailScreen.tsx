@@ -1,5 +1,6 @@
 import React from 'react'
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   Wind, Activity, Route, Zap, Flame, Timer, Dumbbell, Moon, ClipboardList,
   ChevronLeft, ChevronRight, CheckCircle2, MinusCircle,
@@ -45,6 +46,7 @@ function SessionTypeIcon({ type, faded }: { type: string; faded: boolean }) {
 
 export default function WeekDetailScreen({ weekId, onSelectSession, onBack }: Props) {
   const { plan } = usePlanStore()
+  const insets = useSafeAreaInsets()
   const week = plan?.weeks.find((w) => w.weekId === weekId)
 
   if (!week) return null
@@ -57,7 +59,7 @@ export default function WeekDetailScreen({ weekId, onSelectSession, onBack }: Pr
   const progressPct = activeCount > 0 ? completedCount / activeCount : 0
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <TouchableOpacity style={styles.back} onPress={onBack}>
         <ChevronLeft size={18} color={colors.accent} strokeWidth={2} />
         <Text style={styles.backText}>Plan</Text>

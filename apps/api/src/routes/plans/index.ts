@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify'
-import { getCurrentPlan, getWeek, getSession, updateSessionCompletion, updateRaceDate } from '../../services/plan-service.js'
+import { getCurrentPlan, getWeek, getSession, updateSessionCompletion, updateRaceDate, getAdjustmentHistory } from '../../services/plan-service.js'
 
 export default async function planRoutes(app: FastifyInstance) {
   app.get('/plans/current', { preHandler: app.authenticate }, async (request, reply) => {
@@ -36,8 +36,8 @@ export default async function planRoutes(app: FastifyInstance) {
   app.patch('/sessions/:session_id/completion', { preHandler: app.authenticate }, async (request, reply) => {
     const { userId } = request.user
     const { session_id } = request.params as { session_id: string }
-    const { status } = request.body as { status: string }
-    const result = await updateSessionCompletion(userId, session_id, status)
+    const { status, skip_reason } = request.body as { status: string; skip_reason?: string }
+    const result = await updateSessionCompletion(userId, session_id, status, skip_reason ?? null)
     app.log.info({
       event: 'session_completed',
       userId,
@@ -46,5 +46,13 @@ export default async function planRoutes(app: FastifyInstance) {
       completionStatus: status,
     }, 'Session completion updated')
     return reply.send(result)
+  })
+
+  app.get('/plans/current/adjustments', { preHandler: app.authenticate }, async (request, reply) => {
+    const { userId } = request.user
+    const plan = await getCurrentPlan(userId)
+    const history = await getAdjustmentHistory(userId, plan.plan_id)
+    app.log.info({ userId, planId: plan.plan_id }, 'Adjustment history retrieved')
+    return reply.send(history)
   })
 }

@@ -4,6 +4,15 @@ export type SessionType = 'WALK_RUN' | 'EASY_RUN' | 'LONG_RUN' | 'FARTLEK' | 'TE
 export type DescriptionStatus = 'PENDING' | 'READY' | 'FAILED'
 export type PlanStatus = 'GENERATING' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED'
 export type CompletionStatus = 'INCOMPLETE' | 'COMPLETE_MANUAL' | 'COMPLETE_AUTO' | 'SKIPPED'
+export type SkipReason = 'BUSY' | 'FATIGUED' | 'MINOR_PAIN' | 'NOT_MOTIVATED'
+export type AdjustmentTriggerType = 'EFFORT_DIVERGENCE' | 'PAIN_SIGNAL'
+
+export interface LatestAdjustment {
+  adjustmentId: string
+  triggerType: AdjustmentTriggerType
+  explanation: string
+  createdAt: string
+}
 
 export interface Exercise {
   name: string
@@ -26,6 +35,7 @@ export interface Session {
   descriptionStatus: DescriptionStatus
   completionStatus: CompletionStatus
   linkedRunId: string | null
+  skipReason: SkipReason | null
 }
 
 export interface CompletionSummary {
@@ -58,6 +68,7 @@ export interface TrainingPlan {
   weeks: TrainingWeek[]
   qualitySessionsExcluded: boolean
   qualityExclusionReason: string | null
+  latestAdjustment: LatestAdjustment | null
 }
 
 interface PlanState {
@@ -67,7 +78,7 @@ interface PlanState {
   setPlan: (plan: TrainingPlan) => void
   clearPlan: () => void
   updatePlanStatus: (status: PlanStatus) => void
-  updateSession: (sessionId: string, patch: Partial<Pick<Session, 'completionStatus' | 'linkedRunId'>>) => void
+  updateSession: (sessionId: string, patch: Partial<Pick<Session, 'completionStatus' | 'linkedRunId' | 'skipReason'>>) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
 }

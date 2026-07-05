@@ -5,7 +5,7 @@ import {
   completeOnboarding,
   getOnboardingState,
 } from '../../services/onboarding-service.js'
-import { createPlan } from '../../services/plan-service.js'
+import { createPlan, hasActivePlan } from '../../services/plan-service.js'
 
 export default async function onboardingRoutes(app: FastifyInstance) {
   app.post('/onboarding/start', { preHandler: app.authenticate }, async (request, reply) => {
@@ -45,6 +45,7 @@ export default async function onboardingRoutes(app: FastifyInstance) {
 
   app.post('/onboarding/complete', { preHandler: app.authenticate }, async (request, reply) => {
     const { userId } = request.user
+    if (await hasActivePlan(userId)) throw Object.assign(new Error('Active plan already exists'), { statusCode: 409, code: 'PLAN_ALREADY_EXISTS' })
     const answers = await completeOnboarding(userId)
 
     app.log.info({ userId }, 'Onboarding complete — generating plan')

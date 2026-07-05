@@ -1,8 +1,8 @@
 import { FastifyInstance } from 'fastify'
-import { buildTestApp, createTestJwt, resetDatabase, createTestUser, prisma } from './setup.js'
+import { buildTestApp, createTestJwt, resetDatabase, createTestUser, prisma, completeFullOnboarding } from './setup.js'
 import { startDescriptionWorker } from '../../src/services/queue/description-worker.js'
-import request from 'supertest'
-import { completeFullOnboarding } from './onboarding.test.js'
+import { Queue } from 'bullmq'
+import { SESSION_DESCRIPTION_QUEUE, defaultQueueOptions } from '../../src/services/queue/queue-config.js'
 
 jest.mock('../../src/services/llm/llm-service.js', () => ({
   generateSessionDescription: jest.fn().mockResolvedValue({
@@ -40,17 +40,17 @@ describe('BullMQ description worker — US1', () => {
     const nonRestBefore = sessionsBefore.filter((s) => s.sessionType !== 'REST')
     expect(nonRestBefore.every((s) => s.descriptionStatus === 'PENDING')).toBe(true)
 
-    // Start the worker with a no-op logger
-    const noopLogger = {
-      info: jest.fn(),
-      error: jest.fn(),
-    }
+    const noopLogger = { info: jest.fn(), error: jest.fn() }
     const worker = startDescriptionWorker(noopLogger)
+    const monitorQueue = new Queue(SESSION_DESCRIPTION_QUEUE, defaultQueueOptions)
 
-    // Wait for all jobs to drain (up to 15 seconds)
-    await waitForSessions(planId, nonRestBefore.length, 15_000)
-
-    await worker.close()
+    // Wait for queue to fully drain (including retry delays) then close
+    try {
+      await waitForQueueEmpty(monitorQueue, 60_000)
+    } finally {
+      await monitorQueue.close()
+      await worker.close()
+    }
 
     // Verify sessions are now READY
     const sessionsAfter = await prisma.session.findMany({
@@ -60,18 +60,16 @@ describe('BullMQ description worker — US1', () => {
 
     expect(nonRestAfter.every((s) => s.descriptionStatus === 'READY')).toBe(true)
     expect(nonRestAfter.every((s) => s.description !== null)).toBe(true)
-  }, 20_000)
+  }, 90_000)
 })
 
-async function waitForSessions(planId: string, expectedCount: number, timeoutMs: number) {
+async function waitForQueueEmpty(queue: Queue, timeoutMs: number) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const sessions = await prisma.session.findMany({
-      where: { week: { planId }, sessionType: { not: 'REST' } },
-    })
-    const readyCount = sessions.filter((s) => s.descriptionStatus === 'READY').length
-    if (readyCount >= expectedCount) return
+    const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'prioritized')
+    if (counts.waiting === 0 && counts.active === 0 && counts.delayed === 0 && counts.prioritized === 0) return
     await new Promise((r) => setTimeout(r, 500))
   }
-  throw new Error(`Timeout waiting for ${expectedCount} sessions to become READY`)
+  const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'failed', 'prioritized')
+  throw new Error(`Queue did not empty within ${timeoutMs}ms. Counts: ${JSON.stringify(counts)}`)
 }

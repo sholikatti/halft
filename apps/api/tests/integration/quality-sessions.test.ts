@@ -311,16 +311,16 @@ describe('Auto-mark — quality session eligible for auto-completion', () => {
     const token = createTestJwt(app, user.id)
     await createPlanWithProfile(app, token, { experienceLevel: 'REGULARLY_5K', availableDaysPerWeek: 4 })
 
-    // Backdate a fartlek session to a past date so we can log a run against it
-    const pastDate = new Date('2026-01-15T00:00:00.000Z')
-    const updated = await prisma.session.updateMany({
-      where: { sessionType: 'FARTLEK', week: { plan: { userId: user.id } } },
-      data: { sessionDate: pastDate },
-    })
-    expect(updated.count).toBeGreaterThan(0)
-
+    // Backdate one specific fartlek session to a past date so we can log a run against it
     const fartlekSession = await prisma.session.findFirst({
       where: { sessionType: 'FARTLEK', week: { plan: { userId: user.id } } },
+      orderBy: { id: 'asc' },
+    })
+    expect(fartlekSession).not.toBeNull()
+    const pastDate = new Date('2026-01-15T00:00:00.000Z')
+    await prisma.session.update({
+      where: { id: fartlekSession!.id },
+      data: { sessionDate: pastDate },
     })
 
     const res = await request(app.server)
