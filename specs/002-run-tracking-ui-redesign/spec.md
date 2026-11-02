@@ -10,7 +10,7 @@
 
 ### User Story 1 — Log a Completed Run (Priority: P1)
 
-A user finishes a run and wants to record it in PaceCoach. They open the app, go to the run log, and enter the details of the run: date, distance, and duration. The app saves the entry and shows it in their run history.
+A user finishes a run and wants to record it in Halft. They open the app, go to the run log, and enter the details of the run: date, distance, and duration. The app saves the entry and shows it in their run history.
 
 **Why this priority**: This is the foundational data-collection action. Without it, plan auto-marking and future Strava sync have nothing to work with. Delivers immediate standalone value as a personal run journal.
 
@@ -27,7 +27,7 @@ A user finishes a run and wants to record it in PaceCoach. They open the app, go
 
 ### User Story 2 — Auto-Mark Plan Sessions as Complete (Priority: P1)
 
-When a user logs a run, PaceCoach automatically checks if there is a planned running session on that date and marks it as complete. The user can also manually mark any session as done or skip it without logging a run.
+When a user logs a run, Halft automatically checks if there is a planned running session on that date and marks it as complete. The user can also manually mark any session as done or skip it without logging a run.
 
 **Why this priority**: This closes the loop between the training plan and the user's actual activity — it's the core motivational mechanic that makes the plan feel alive and responsive.
 
@@ -63,16 +63,16 @@ Every screen in the app is redesigned to feel sleek and modern: clean typography
 
 ### User Story 4 — Strava Connection (Priority: P3 — Future)
 
-A user who uses Strava to track their runs can connect their Strava account to PaceCoach. Runs recorded in Strava are automatically synced into PaceCoach's run log and trigger the same auto-mark logic as manually logged runs.
+A user who uses Strava to track their runs can connect their Strava account to Halft. Runs recorded in Strava are automatically synced into Halft's run log and trigger the same auto-mark logic as manually logged runs.
 
 **Why this priority**: High-value for engaged runners who already use Strava, but requires OAuth infrastructure and is non-trivial to implement. Deferred until core tracking is solid.
 
-**Independent Test**: Can be tested by connecting a Strava account and verifying that a Strava activity appears in the PaceCoach run log and auto-marks the appropriate plan session.
+**Independent Test**: Can be tested by connecting a Strava account and verifying that a Strava activity appears in the Halft run log and auto-marks the appropriate plan session.
 
 **Acceptance Scenarios**:
 
 1. **Given** a user taps "Connect Strava" in settings, **When** they complete the Strava OAuth flow, **Then** their account is linked and the app immediately syncs recent Strava runs into the run log.
-2. **Given** a Strava account is connected and the user records a run in Strava, **When** the sync occurs, **Then** that run appears in PaceCoach's run log and auto-marks any matching plan session.
+2. **Given** a Strava account is connected and the user records a run in Strava, **When** the sync occurs, **Then** that run appears in Halft's run log and auto-marks any matching plan session.
 3. **Given** a Strava sync would create a duplicate of a manually logged run, **When** the sync occurs, **Then** the app detects the overlap (same date ± 30 minutes) and does not create a duplicate entry, prompting the user to confirm which record to keep.
 4. **Given** a user wants to disconnect Strava, **When** they revoke access in settings, **Then** the connection is removed, existing synced runs remain in the log, and no future sync occurs.
 
@@ -116,7 +116,7 @@ A user who uses Strava to track their runs can connect their Strava account to P
 
 **Strava (Future — P3)**
 - **FR-017**: Users MUST be able to connect a Strava account via OAuth from within the app settings.
-- **FR-018**: Connected Strava runs MUST sync into the PaceCoach run log and trigger auto-mark logic identically to manually logged runs.
+- **FR-018**: Connected Strava runs MUST sync into the Halft run log and trigger auto-mark logic identically to manually logged runs.
 - **FR-019**: The sync MUST detect and prevent duplicate entries for runs on the same date within a 30-minute window.
 
 ### Key Entities

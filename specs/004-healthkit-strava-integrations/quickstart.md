@@ -35,7 +35,7 @@ GET /api/v1/integrations
 
 1. On the Integrations screen, tap "Connect Strava"
 2. System browser opens Strava login
-3. Log in and authorize PaceCoach
+3. Log in and authorize Halft
 4. App returns to Integrations screen
 5. **Expected**: Strava shows "Connected" with a timestamp
 
@@ -55,7 +55,7 @@ GET /api/v1/integrations
 
 1. Record a run on Strava on the same day, distance within ±20% of target (e.g. 8.3 km)
 2. Wait up to 15 minutes for background sync (or trigger manually via the sync button in Settings)
-3. Open the session in PaceCoach
+3. Open the session in Halft
 4. **Expected**: Session shows as complete, a LoggedRun entry appears in Run Log with source "Strava"
 
 **API verification**:
@@ -84,7 +84,7 @@ GET /api/v1/runs
 
 **Goal**: Manually logging a run then syncing the same run from Strava doesn't create a duplicate.
 
-1. Manually log a run in PaceCoach (same distance + date as a Strava activity)
+1. Manually log a run in Halft (same distance + date as a Strava activity)
 2. Trigger Strava sync
 3. Check Run Log
 4. **Expected**: Only one run entry exists for that date/distance
@@ -107,7 +107,7 @@ GET /api/v1/runs
 **Goal**: A workout recorded in any Health-connected app auto-completes a matching session.
 
 1. Record a run via Apple Watch or any Health-connected app
-2. Open PaceCoach (foreground trigger initiates sync)
+2. Open Halft (foreground trigger initiates sync)
 3. **Expected**: Matching session marked complete, run in Run Log with source "Apple Health"
 
 ---

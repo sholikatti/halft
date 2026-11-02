@@ -19,7 +19,7 @@ export async function buildTestApp(): Promise<FastifyInstance> {
   return app
 }
 
-export function createTestJwt(app: FastifyInstance, userId: string, email = 'test@pacecoach.app'): string {
+export function createTestJwt(app: FastifyInstance, userId: string, email = 'test@halft.app'): string {
   return app.jwt.sign({ userId, email })
 }
 
@@ -37,7 +37,7 @@ export async function resetDatabase() {
   await prisma.user.deleteMany()
 }
 
-export async function createTestUser(email = 'test@pacecoach.app') {
+export async function createTestUser(email = 'test@halft.app') {
   return prisma.user.create({
     data: {
       email,

@@ -4,7 +4,7 @@
 
 ## Summary
 
-Add run logging, session completion marking (auto + manual), and a full UI redesign to PaceCoach. The API gains a `LoggedRun` model and new `/runs` + `/sessions/:id/completion` endpoints. The mobile app gains a bottom tab bar (Plan / Log), a run log screen, and a unified design system (`theme.ts`) applied across all screens.
+Add run logging, session completion marking (auto + manual), and a full UI redesign to Halft. The API gains a `LoggedRun` model and new `/runs` + `/sessions/:id/completion` endpoints. The mobile app gains a bottom tab bar (Plan / Log), a run log screen, and a unified design system (`theme.ts`) applied across all screens.
 
 ## Technical Context
 

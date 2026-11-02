@@ -39,7 +39,7 @@ A raw workout record received from Strava or HealthKit before matching. Stored f
 | activityDate | DateTime | start date of the workout |
 | distanceKm | Decimal(6,2) | converted to km |
 | durationMinutes | Int | |
-| createdAt | DateTime | when PaceCoach ingested it |
+| createdAt | DateTime | when Halft ingested it |
 
 **Constraints**:
 - Unique index on `(userId, provider, externalId)` — prevents duplicate processing
@@ -49,7 +49,7 @@ A raw workout record received from Strava or HealthKit before matching. Stored f
 
 ### ActivityMatch
 
-Links an ExternalActivity to a PaceCoach Session (and its resulting LoggedRun). Allows tracing which external source completed a session.
+Links an ExternalActivity to a Halft Session (and its resulting LoggedRun). Allows tracing which external source completed a session.
 
 | Field | Type | Notes |
 |-------|------|-------|

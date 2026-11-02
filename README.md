@@ -1,6 +1,6 @@
-# PaceCoach
+# Halft
 
-A personalized half-marathon training app for beginner runners. PaceCoach generates a multi-week training plan tailored to your experience level, availability, and goal race date — then adapts alongside you as you log runs and progress toward race day.
+A personalized half-marathon training app for beginner runners. Halft generates a multi-week training plan tailored to your experience level, availability, and goal race date — then adapts alongside you as you log runs and progress toward race day.
 
 ## Features
 

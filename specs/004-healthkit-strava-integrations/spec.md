@@ -14,7 +14,7 @@
 
 ### User Story 1 — Apple Health Auto-Sync on iOS (Priority: P1)
 
-An iOS user who records runs with their Apple Watch, or any app that writes to Apple Health (Garmin, Nike Run Club, etc.), grants PaceCoach permission to read their Health data. PaceCoach automatically detects completed runs and marks matching training sessions complete.
+An iOS user who records runs with their Apple Watch, or any app that writes to Apple Health (Garmin, Nike Run Club, etc.), grants Halft permission to read their Health data. Halft automatically detects completed runs and marks matching training sessions complete.
 
 **Why this priority**: HealthKit is the highest-priority integration — it is zero-friction for iOS users (no third-party account needed), works with any Health-connected app or wearable including Apple Watch, and covers the primary target platform.
 
@@ -22,24 +22,24 @@ An iOS user who records runs with their Apple Watch, or any app that writes to A
 
 **Acceptance Scenarios**:
 
-1. **Given** an iOS user who has not granted Health permission, **When** they tap "Connect Apple Health" in Settings, **Then** the system permission prompt appears listing the data types PaceCoach will read and write.
+1. **Given** an iOS user who has not granted Health permission, **When** they tap "Connect Apple Health" in Settings, **Then** the system permission prompt appears listing the data types Halft will read and write.
 2. **Given** Health permission granted, **When** a qualifying run is detected in Apple Health (same day, distance within 20% of session target), **Then** the corresponding session is marked complete and a run log entry is created.
 3. **Given** Health permission denied, **When** the user views the integrations screen, **Then** they see a clear message explaining Health access is disabled and how to enable it in iOS Settings.
-4. **Given** Health permission granted, **When** a run is logged both manually in PaceCoach and detected from Health, **Then** only one log entry exists (no duplicate).
+4. **Given** Health permission granted, **When** a run is logged both manually in Halft and detected from Health, **Then** only one log entry exists (no duplicate).
 
 ---
 
 ### User Story 2 — Connect Strava & Auto-Complete Sessions (Priority: P2)
 
-A user who already tracks their runs on Strava connects their account to PaceCoach. From that point on, when they complete a run on Strava, PaceCoach automatically detects it, matches it to the corresponding training session, and marks it complete — no manual logging required.
+A user who already tracks their runs on Strava connects their account to Halft. From that point on, when they complete a run on Strava, Halft automatically detects it, matches it to the corresponding training session, and marks it complete — no manual logging required.
 
 **Why this priority**: Strava is the most widely used running platform and provides cross-platform coverage (iOS and Android). Auto-completing sessions from Strava removes the friction of double-logging for users not on Apple Watch.
 
-**Independent Test**: Can be fully tested by connecting a Strava account, completing a run on Strava, and confirming the matching PaceCoach session is marked complete and a run log entry is created.
+**Independent Test**: Can be fully tested by connecting a Strava account, completing a run on Strava, and confirming the matching Halft session is marked complete and a run log entry is created.
 
 **Acceptance Scenarios**:
 
-1. **Given** a logged-in user with no Strava connection, **When** they tap "Connect Strava" in Settings, **Then** they are taken through the Strava authorization flow and returned to PaceCoach with a confirmed connection.
+1. **Given** a logged-in user with no Strava connection, **When** they tap "Connect Strava" in Settings, **Then** they are taken through the Strava authorization flow and returned to Halft with a confirmed connection.
 2. **Given** a connected Strava account, **When** the user completes a run on Strava that matches a planned session (same day, distance within 20% of target), **Then** the session is automatically marked complete and a run log entry is created.
 3. **Given** a connected Strava account, **When** a Strava activity does not match any planned session (wrong type, no session that day, or distance too far off), **Then** a run log entry is still created but no session is auto-completed.
 4. **Given** a connected Strava account, **When** the user manually logs a run that was already synced from Strava, **Then** a duplicate entry is NOT created.
@@ -73,7 +73,7 @@ Users can view the status of their integrations (connected / not connected) and 
 
 1. **Given** a connected integration, **When** the user taps "Disconnect" for that integration, **Then** the connection is removed, future syncing stops, and all previously synced run data is retained.
 2. **Given** the integrations settings screen, **When** viewed, **Then** each integration clearly shows its status (Connected / Not Connected) and the last sync time (if connected).
-3. **Given** a Strava token that has expired or been revoked by the user on Strava's side, **When** PaceCoach attempts to sync, **Then** the integration is marked as requiring reconnection and the user is notified.
+3. **Given** a Strava token that has expired or been revoked by the user on Strava's side, **When** Halft attempts to sync, **Then** the integration is marked as requiring reconnection and the user is notified.
 
 ---
 
@@ -108,7 +108,7 @@ Users can view the status of their integrations (connected / not connected) and 
 
 - **IntegrationConnection**: Represents a user's connection to an external provider (Strava or HealthKit). Tracks provider name, connection status, encrypted access/refresh tokens, token expiry, and last successful sync timestamp.
 - **ExternalActivity**: A raw workout record pulled from Strava or HealthKit before matching. Holds external ID, provider, date, distance, duration, and activity type.
-- **ActivityMatch**: The resolved link between an ExternalActivity and a PaceCoach Session (and its resulting LoggedRun). Prevents duplicate processing of the same external activity.
+- **ActivityMatch**: The resolved link between an ExternalActivity and a Halft Session (and its resulting LoggedRun). Prevents duplicate processing of the same external activity.
 
 ---
 
@@ -132,7 +132,7 @@ Users can view the status of their integrations (connected / not connected) and 
 - A "matching" run is defined as: same calendar day as a planned session, and actual distance within ±20% of the session's target distance. Sessions with no target distance are excluded from auto-matching.
 - Apple HealthKit integration is iOS only; Android users can use Strava for equivalent functionality.
 - Strava integration works on both iOS and Android.
-- Previously manually logged runs in PaceCoach are compared against incoming sync data by date and distance to detect duplicates (no external ID available for manually entered runs).
+- Previously manually logged runs in Halft are compared against incoming sync data by date and distance to detect duplicates (no external ID available for manually entered runs).
 - HealthKit testing requires a real iOS device; simulator testing is not possible for this integration.
 - Strava tokens are stored with the same encryption and security standards as user auth tokens.
 - Users must have an existing Strava account; account creation is out of scope.

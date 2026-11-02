@@ -1,9 +1,9 @@
 import { Platform } from 'react-native'
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1'
-const TOKEN_KEY = '@pacecoach/auth_token'
-const EMAIL_KEY = '@pacecoach/user_email'
-const FIRST_NAME_KEY = '@pacecoach/user_first_name'
+const TOKEN_KEY = '@halft/auth_token'
+const EMAIL_KEY = '@halft/user_email'
+const FIRST_NAME_KEY = '@halft/user_first_name'
 
 let memoryToken: string | null = null
 let memoryEmail: string | null = null

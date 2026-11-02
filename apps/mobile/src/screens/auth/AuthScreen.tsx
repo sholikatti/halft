@@ -63,7 +63,7 @@ export default function AuthScreen({ onAuth }: Props) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.inner}>
-        <Text style={styles.title}>PaceCoach</Text>
+        <Text style={styles.title}>Halft</Text>
         <Text style={styles.subtitle}>
           {mode === 'login' ? 'Welcome back.' : 'Create your account.'}
         </Text>

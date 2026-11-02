@@ -19,7 +19,7 @@
 
 **Purpose**: Install new dependencies and configure environment.
 
-- [ ] T001 Add `"scheme": "pacecoach"` to `apps/mobile/app.json` for deep link handling
+- [ ] T001 Add `"scheme": "halft"` to `apps/mobile/app.json` for deep link handling
 - [ ] T002 Install `expo-auth-session` in `apps/mobile/` via `npx expo install expo-auth-session expo-web-browser`
 - [ ] T003 Install `react-native-health` in `apps/mobile/` via `npm install react-native-health`
 - [ ] T004 Add `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` to `apps/api/.env.example` with placeholder values
@@ -47,7 +47,7 @@
 
 **Goal**: iOS users grant HealthKit permission; runs from any Health-connected app auto-complete matching sessions.
 
-**Independent Test**: On a real iOS device, record a run in any Health-connected app, open PaceCoach, and confirm the matching session is marked complete and a LoggedRun entry exists.
+**Independent Test**: On a real iOS device, record a run in any Health-connected app, open Halft, and confirm the matching session is marked complete and a LoggedRun entry exists.
 
 ### Tests — Write FIRST, confirm FAILING before implementing
 
@@ -88,7 +88,7 @@
 - [ ] T026 [US2] Implement `POST /api/v1/integrations/strava/connect` in `apps/api/src/routes/integrations/index.ts` — calls `strava-service.exchangeCode`, stores connection
 - [ ] T027 [US2] Implement `DELETE /api/v1/integrations/strava` and `POST /api/v1/integrations/strava/sync` in `apps/api/src/routes/integrations/index.ts`
 - [ ] T028 [US2] Implement `apps/api/src/services/queue/strava-sync-worker.ts` — BullMQ repeatable job running every 15 min per connected user; calls `strava-service.syncUser`; on 401 sets connection status to `NEEDS_RECONNECT`; start worker in `apps/api/src/server.ts`
-- [ ] T029 [US2] Implement `apps/mobile/src/services/strava-auth.ts` — `connectStrava()`: uses `expo-auth-session` with PKCE, scheme `pacecoach`, opens Strava OAuth URL, receives code, POSTs to `/integrations/strava/connect`
+- [ ] T029 [US2] Implement `apps/mobile/src/services/strava-auth.ts` — `connectStrava()`: uses `expo-auth-session` with PKCE, scheme `halft`, opens Strava OAuth URL, receives code, POSTs to `/integrations/strava/connect`
 - [ ] T030 [US2] Add Strava connect/disconnect UI and "Sync Now" button to `apps/mobile/src/screens/settings/IntegrationsScreen.tsx`
 
 **Checkpoint**: Strava auto-sync functional. Runs on Strava auto-complete sessions within 15 minutes.

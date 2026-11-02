@@ -2,21 +2,21 @@
 
 ## Decision 1: Strava OAuth Flow Architecture
 
-**Decision**: Server-side token exchange. Mobile initiates the OAuth flow via `expo-auth-session` (with PKCE), receives the short-lived authorization code, and immediately posts it to the PaceCoach API. The API exchanges the code for access/refresh tokens using the Strava `client_secret`, which never leaves the server.
+**Decision**: Server-side token exchange. Mobile initiates the OAuth flow via `expo-auth-session` (with PKCE), receives the short-lived authorization code, and immediately posts it to the Halft API. The API exchanges the code for access/refresh tokens using the Strava `client_secret`, which never leaves the server.
 
 **Rationale**: Strava requires a `client_secret` for the authorization code → token exchange. Embedding a client_secret in a mobile binary is insecure (extractable). Routing the exchange through the API keeps the secret server-side and is the recommended practice for mobile OAuth.
 
 **Flow**:
 1. Mobile calls `expo-auth-session` → opens Strava login in system browser
-2. User grants access → Strava redirects to `pacecoach://` with `?code=ABC`
+2. User grants access → Strava redirects to `halft://` with `?code=ABC`
 3. Mobile POSTs `{ code }` to `POST /api/v1/integrations/strava/connect`
 4. API calls Strava token endpoint with `code` + `client_secret`
 5. API stores `access_token`, `refresh_token`, `expires_at` in DB
 6. API returns connection status to mobile
 
 **Required config**:
-- `app.json`: `"scheme": "pacecoach"` (enables deep linking)
-- Strava developer dashboard: register `pacecoach://` as redirect URI
+- `app.json`: `"scheme": "halft"` (enables deep linking)
+- Strava developer dashboard: register `halft://` as redirect URI
 - API env vars: `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`
 
 **Alternatives considered**:

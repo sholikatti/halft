@@ -1,7 +1,7 @@
 {
-  "name": "pace-coach-api",
+  "name": "halft-api",
   "version": "1.0.0",
-  "description": "Pace Coach backend API",
+  "description": "Halft backend API",
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc",

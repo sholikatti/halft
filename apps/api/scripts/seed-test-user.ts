@@ -20,7 +20,7 @@ async function main() {
   await prisma.user.upsert({
     where: { id: 'user-web-002' },
     update: {},
-    create: { id: 'user-web-002', email: 'web2@pacecoach.app', passwordHash: 'seeded' },
+    create: { id: 'user-web-002', email: 'web2@halft.app', passwordHash: 'seeded' },
   })
   console.log('✓ User created')
 

@@ -8,7 +8,7 @@
 
 ## Summary
 
-Add Apple HealthKit (P1, iOS) and Strava (P2, cross-platform) integrations to PaceCoach. Both integrations automatically detect completed runs, match them to planned sessions by date + distance (±20%), mark sessions complete, and create LoggedRun entries — eliminating manual double-logging. HealthKit sync is pull-based (mobile reads on foreground); Strava sync uses BullMQ polling every 15 minutes with server-side OAuth token exchange.
+Add Apple HealthKit (P1, iOS) and Strava (P2, cross-platform) integrations to Halft. Both integrations automatically detect completed runs, match them to planned sessions by date + distance (±20%), mark sessions complete, and create LoggedRun entries — eliminating manual double-logging. HealthKit sync is pull-based (mobile reads on foreground); Strava sync uses BullMQ polling every 15 minutes with server-side OAuth token exchange.
 
 ---
 

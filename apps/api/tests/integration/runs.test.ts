@@ -190,7 +190,7 @@ describe('DELETE /api/v1/runs/:run_id', () => {
   })
 
   it('prevents deleting another user\'s run', async () => {
-    const user2 = await createTestUser('other@pacecoach.app')
+    const user2 = await createTestUser('other@halft.app')
     const token2 = createTestJwt(app, user2.id)
 
     const postRes = await request(app.server)
